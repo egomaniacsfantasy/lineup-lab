@@ -132,7 +132,7 @@ export function buildLineup({
     // provider feed (playersPoints, `fallback`), so it's available regardless of
     // live mode. Null when 0/absent (pregame) so pregame shows nothing.
     const curRaw = lv ? lv.current : fallback?.[id];
-    const current = typeof curRaw === 'number' && curRaw > 0 ? Number(curRaw.toFixed(1)) : null;
+    const current = typeof curRaw === 'number' && curRaw !== 0 ? Number(curRaw.toFixed(1)) : null;
 
     return {
       slot,

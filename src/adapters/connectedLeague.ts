@@ -448,7 +448,7 @@ export function toMatchupData(
       // Null when 0/absent (pregame). Drives the team's "current score" total.
       const scored = live ? live.current : matchup.playersPoints?.[playerId];
       const currentPoints =
-        typeof scored === 'number' && scored > 0 ? Number(scored.toFixed(1)) : null;
+        typeof scored === 'number' && scored !== 0 ? Number(scored.toFixed(1)) : null;
 
       return {
         slotLabel,
