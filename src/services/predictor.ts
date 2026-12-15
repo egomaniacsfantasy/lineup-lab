@@ -51,8 +51,12 @@ export interface BracketMatchup {
   week: number;
   a: BracketSideRef;
   b: BracketSideRef;
-  /** Winner where the user has forced one, else null (pending). */
+  /** Winner where the user has forced one or the game was played, else null (pending). */
   winnerRosterId: string | null;
+  /** Set when the game has actually been played: locked, never the user's to pick. */
+  final?: boolean;
+  /** Real scores of a played game, by rosterId. */
+  points?: Record<string, number>;
 }
 
 export interface BracketRound {

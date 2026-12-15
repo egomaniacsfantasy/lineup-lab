@@ -441,6 +441,11 @@ export function LeaguePage() {
     /* Not simply the current week: a week already settled into the records
        is not open to call, even while the provider still names it current. */
     const openFrom = firstOpenWeek(bootstrap.week, bootstrap.teams);
+    /* Regular-season games only. The provider's schedule carries the playoff
+       weeks too (bracket games and consolation games alike); offered here they
+       read as one more regular week to call before the bracket would open. The
+       bracket is the Predictor's playoff step, seeded from the final standings. */
+    const lastRegular = bootstrap.league.regularSeasonWeeks ?? Number.POSITIVE_INFINITY;
     const teamOf = (rosterId: string) =>
       bootstrap.teams.find((candidate) => String(candidate.rosterId) === rosterId);
     /* Finished weeks the provider has not settled into the records. They are
@@ -448,7 +453,7 @@ export function LeaguePage() {
        every team reads one game short. Final, at the real score, never
        asked for. A week the records already hold is not repeated. */
     const settledGames = (projScores?.settled ?? []).flatMap<PredictorGame>((game) => {
-      if (game.week >= openFrom) return [];
+      if (game.week >= openFrom || game.week > lastRegular) return [];
       const result = finalResult(game.sides);
       const named = game.sides.map((side) => ({
         rosterId: side.rosterId,
@@ -465,7 +470,7 @@ export function LeaguePage() {
       }];
     });
     const upcoming = schedule.flatMap((weekEntry) => {
-      if (weekEntry.week < openFrom) return [];
+      if (weekEntry.week < openFrom || weekEntry.week > lastRegular) return [];
       const byMatchup = new Map<number, typeof weekEntry.matchups>();
       for (const matchup of weekEntry.matchups) {
         byMatchup.set(matchup.matchupId, [...(byMatchup.get(matchup.matchupId) ?? []), matchup]);
@@ -896,6 +901,7 @@ export function LeaguePage() {
               projByWeekRoster={projByWeekRoster}
               byesByWeekRoster={byesByWeekRoster}
               playoffTeams={bootstrap.league.playoffTeams ?? 0}
+              postseason={bootstrap.week > (bootstrap.league.regularSeasonWeeks ?? Number.POSITIVE_INFINITY)}
               resolvePlayer={(id) => toPlayer(id, bootstrap.players)}
               storageKey={`og.predictor.${stored?.provider}.${stored?.leagueId}`}
               userId={String(stored?.userId ?? '')}

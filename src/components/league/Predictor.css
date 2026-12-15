@@ -1112,6 +1112,12 @@ button.pbracket__team:focus-visible {
   opacity: 0.4;
 }
 
+/* A played game's winner: weight, not amber. Nobody picked it, it happened. */
+.pbracket__team--won .pbracket__name {
+  color: var(--text-primary);
+  font-weight: 700;
+}
+
 /* Players on bye, as faces. Each chip is a headshot and a name; they wrap,
    so a team missing four starters lists four. */
 .predictor__bye-list {

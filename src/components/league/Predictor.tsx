@@ -173,6 +173,7 @@ export function Predictor({
   byesByWeekRoster,
   resolvePlayer,
   playoffTeams = 0,
+  postseason = false,
 }: {
   leagueId: string;
   userId: string;
@@ -189,6 +190,10 @@ export function Predictor({
   /** How many teams make the playoffs. Draws the bracket frame before the
    *  engine has seeds to put in it; 0 hides the bracket. */
   playoffTeams?: number;
+  /** The regular season is over: the bracket is set, so the Predictor is the
+   *  bracket alone, fetched with nothing called so the real seeds (and any
+   *  playoff games already played) are on screen from the start. */
+  postseason?: boolean;
 }) {
   const [storedPicks, setPicks] = useState<Pick[]>(() => readPicks(storageKey));
   const [bracketPicks, setBracketPicks] = useState<BracketPick[]>([]);
@@ -258,7 +263,13 @@ export function Predictor({
   useEffect(() => {
     /* Nothing forced is the baseline, which we already have. Asking the server
        to simulate "no picks" would spend a run to be told what is on screen. */
-    if (picks.length === 0) {
+    /* In the postseason the bracket itself has to come from the engine (the
+       seeds, and the playoff games already played), so the run happens even
+       with nothing called. Its board is not painted then: with no calls it is
+       the futures board again at a smaller sim count, and two prices for the
+       same question would disagree by sim noise. */
+    const nothingCalled = picks.length === 0 && bracketPicks.length === 0;
+    if (nothingCalled && !postseason) {
       setBoard(null);
       setBracket(null);
       setPending(false);
@@ -295,7 +306,7 @@ export function Predictor({
         /* The guard that makes concurrency safe: a run whose picks are no
            longer the picks on screen is thrown away, never painted. */
         if (result.pickSetHash !== hash) return;
-        setBoard(result.rows);
+        setBoard(nothingCalled ? null : result.rows);
         setBracket(result.bracket ?? null);
         setNotice(null);
       })
@@ -320,7 +331,7 @@ export function Predictor({
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [leagueId, userId, picks, sent, bracketPicks, hash]);
+  }, [leagueId, userId, picks, sent, bracketPicks, hash, postseason]);
 
   /* Week and id together. A provider that numbers its games 1 to 6 every
      week reuses the id, and the id alone would light the same card in every
@@ -447,7 +458,7 @@ export function Predictor({
   /* One state for the whole panel. While a run is in flight the board cannot
      answer the question that was just asked, so it says so rather than
      showing a table with its two most important columns missing. */
-  const busy = pending && picks.length > 0;
+  const busy = pending && (picks.length > 0 || bracketPicks.length > 0);
 
   /* The standings before any call, with the decided games already in them:
      the same thing the conditioned board returns, so the first call moves
@@ -502,17 +513,21 @@ export function Predictor({
         <div className="predictor__headline">
           <p className="predictor__kicker">The Predictor</p>
           <h2 className="predictor__title" id="predictor-title">
-            Call the rest of the season
+            {postseason ? 'Call the playoffs' : 'Call the rest of the season'}
           </h2>
           <p className="predictor__sub">
-            {picks.length === 0
+            {postseason
+              ? bracketPicks.length === 0
+                ? 'The bracket is set. Pick a winner in any game and the title odds reprice. Games already played are locked in.'
+                : `${bracketPicks.length} playoff ${bracketPicks.length === 1 ? 'game' : 'games'} called. The rest are still simulated.`
+              : picks.length === 0
               ? decided.length === 0
                 ? `Every game below is still simulated. Pick one and the whole book reprices.`
                 : `Every open game is still simulated. Pick one and the whole book reprices.`
               : totalRemaining - picks.length === 0
                 ? `All ${totalRemaining} games called. Nothing in the regular season is left to the sim.`
                 : `${picks.length} of ${totalRemaining} games called. The other ${totalRemaining - picks.length} ${totalRemaining - picks.length === 1 ? 'is' : 'are'} still simulated.`}
-            {decidedNote}
+            {postseason ? null : decidedNote}
           </p>
         </div>
 
@@ -753,6 +768,7 @@ export function Predictor({
               onPick={chooseBracket}
               picks={bracketPicks}
               playoffTeams={playoffTeams}
+              postseason={postseason}
               projByWeekRoster={projByWeekRoster}
               teams={teamInfo}
             />

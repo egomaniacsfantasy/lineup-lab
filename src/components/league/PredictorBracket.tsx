@@ -28,6 +28,7 @@ export function PredictorBracket({
   teams,
   projByWeekRoster,
   onPick,
+  postseason = false,
 }: {
   bracket: Bracket | null;
   playoffTeams: number;
@@ -35,6 +36,9 @@ export function PredictorBracket({
   teams: Map<string, TeamInfo>;
   projByWeekRoster?: Map<string, number>;
   onPick: (round: number, idx: number, rosterId: string) => void;
+  /** The real bracket is coming from the engine, so an empty frame means
+   *  "loading", not "finish the regular season first". */
+  postseason?: boolean;
 }) {
   const layout = layoutBracket(bracket, playoffTeams);
   const champion = bracket?.champion ? teams.get(bracket.champion) : null;
@@ -45,13 +49,19 @@ export function PredictorBracket({
     const pick = matchup
       ? picks.find((entry) => entry.round === matchup.round && entry.idx === matchup.idx)
       : null;
-    const chosen = pick != null && pick.winnerRosterId === side.rosterId;
-    const beaten = pick != null && !chosen;
+    /* A played game: the real winner, locked. Not the amber of a pick, the
+       same won/beaten look a decided regular-season game has. */
+    const played = matchup?.final === true;
+    const won = played && matchup?.winnerRosterId === side.rosterId;
+    const chosen = !played && pick != null && pick.winnerRosterId === side.rosterId;
+    const beaten = played ? !won : pick != null && !chosen;
+    const score = played && side.rosterId ? matchup?.points?.[side.rosterId] : undefined;
     const proj =
       side.rosterId && week != null ? projByWeekRoster?.get(`${week}:${side.rosterId}`) : undefined;
     const className = [
       'pbracket__team',
       chosen ? 'pbracket__team--picked' : '',
+      won ? 'pbracket__team--won' : '',
       beaten ? 'pbracket__team--beaten' : '',
       info?.isUser ? 'pbracket__team--you' : '',
       side.rosterId ? '' : 'pbracket__team--open',
@@ -63,7 +73,11 @@ export function PredictorBracket({
         <span className="pbracket__name">
           {info?.teamName ?? (side.seed != null ? `Seed ${side.seed}` : 'To be decided')}
         </span>
-        {typeof proj === 'number' && slot.kind === 'match' ? (
+        {typeof score === 'number' ? (
+          <span className="pbracket__proj">
+            <span className="predictor__side-label">Final</span> {score.toFixed(1)}
+          </span>
+        ) : typeof proj === 'number' && slot.kind === 'match' ? (
           <span className="pbracket__proj">
             <span className="predictor__side-label">Proj</span> {proj.toFixed(1)}
           </span>
@@ -72,7 +86,7 @@ export function PredictorBracket({
       </>
     );
     const key = `${index}:${side.rosterId ?? 'open'}`;
-    if (!matchup || !side.rosterId) {
+    if (!matchup || !side.rosterId || played) {
       return <div className={className} key={key}>{body}</div>;
     }
     const rosterId = side.rosterId;
@@ -93,7 +107,9 @@ export function PredictorBracket({
     <div className="pbracket">
       {bracket ? null : (
         <p className="pbracket__note">
-          Call every regular-season game to set the seeds. Then pick the bracket here.
+          {postseason
+            ? 'Loading the bracket...'
+            : 'Call every regular-season game to set the seeds. Then pick the bracket here.'}
         </p>
       )}
       {champion ? (

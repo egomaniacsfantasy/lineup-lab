@@ -832,7 +832,7 @@ export async function computeLeagueLiveOverlay(provider, leagueId, userId, gameS
     computeSeasonBaseline({
       league: ctx.league, teams: ctx.teams, scheduleWeeks: ctx.scheduleWeeks, week: ctx.week,
       projectionMap: inputs.projectionMap, catalog: ctx.catalog, slotLabels: inputs.slotLabels,
-      seed: inputs.seed, sims: LIVE_SIMS,
+      seed: inputs.seed, sims: LIVE_SIMS, priorFinalMatchups: ctx.priorFinalMatchups,
     }),
   );
 

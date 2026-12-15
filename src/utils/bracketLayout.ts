@@ -28,6 +28,9 @@ export interface LayoutMatchup {
   a: { rosterId: string; seed: number };
   b: { rosterId: string; seed: number };
   winnerRosterId: string | null;
+  /** The game has been played: locked, with its real scores by rosterId. */
+  final?: boolean;
+  points?: Record<string, number>;
 }
 
 export interface LayoutBracket {

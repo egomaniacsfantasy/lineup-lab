@@ -1162,7 +1162,8 @@ export function priceLeague(ctx) {
   }
 
   // ── season futures: simulate the remaining schedule ──
-  const futures = simulateSeason({ league, teams, scheduleWeeks, week, projectionMap, catalog, slotLabels, seed });
+  const futures = simulateSeason({ league, teams, scheduleWeeks, week, projectionMap, catalog, slotLabels, seed,
+    priorFinalMatchups: prepared.priorFinalMatchups });
 
   // ── the user's line for every scheduled week (Season tab schedule) ──
   // Same replacement levels the futures sim uses, so a future week where a
@@ -1744,6 +1745,52 @@ function nextPow2(n) {
   return p;
 }
 
+/** Order-free key for a pairing, so a result is found whichever side is listed first. */
+function pairKey(a, b) {
+  return [String(a), String(b)].sort().join('|');
+}
+
+/**
+ * Playoff games that have actually been played, from the finished weeks the league
+ * context already fetches (`priorFinalMatchups`: every week after the last one in
+ * the records, which in the postseason is every finished playoff week).
+ *
+ * Returns week -> pairKey -> { winner, points: { rosterId: pts } }. Keyed by the PAIR
+ * rather than a bracket slot so it is seed-independent: runBracket and bracketView
+ * look up whichever two teams meet in a playoff week, and if those two actually
+ * played that week the real winner advances instead of a simulated one. Without
+ * this, a finished round 1 kept being re-simulated and eliminated teams kept title
+ * odds. Consolation games never match a bracket pairing, so they are ignored. A tie
+ * is left to the sim (the provider's tiebreak is unknown).
+ */
+export function playoffActuals(priorFinalMatchups, playoffWeeks) {
+  const out = new Map();
+  const weeks = new Set(playoffWeeks ?? []);
+  for (const [w, rows] of Object.entries(priorFinalMatchups ?? {})) {
+    const wk = Number(w);
+    if (!weeks.has(wk)) continue;
+    const byMatchup = new Map();
+    for (const row of rows ?? []) {
+      if (row?.matchupId == null) continue;
+      byMatchup.set(row.matchupId, [...(byMatchup.get(row.matchupId) ?? []), row]);
+    }
+    const games = new Map();
+    for (const pair of byMatchup.values()) {
+      if (pair.length !== 2) continue;
+      const [x, y] = pair;
+      const px = Number(x.points);
+      const py = Number(y.points);
+      if (!Number.isFinite(px) || !Number.isFinite(py) || px === py) continue;
+      games.set(pairKey(x.rosterId, y.rosterId), {
+        winner: String(px > py ? x.rosterId : y.rosterId),
+        points: { [String(x.rosterId)]: px, [String(y.rosterId)]: py },
+      });
+    }
+    if (games.size > 0) out.set(wk, games);
+  }
+  return out;
+}
+
 /**
  * Standard (non-reseeding) single-elimination bracket seed order for a bracket of
  * `size` (a power of two): 1 & 2 on opposite halves, so winner(1v8) meets
@@ -1790,7 +1837,7 @@ export function seasonStartWeek({ teams, week, league }) {
 
 /** Shared season setup used by simulateSeason, computeSeasonBaseline and the
  *  live engine — so seeding/bracket/params logic never drifts between them. */
-function seasonSetup({ league, teams, scheduleWeeks, week, projectionMap, catalog, slotLabels, forcedBracket, startWeek: startWeekOverride }) {
+function seasonSetup({ league, teams, scheduleWeeks, week, projectionMap, catalog, slotLabels, forcedBracket, priorFinalMatchups, startWeek: startWeekOverride }) {
   const regularWeeks = league.regularSeasonWeeks ?? 14;
   const playoffTeams = Math.min(league.playoffTeams ?? 6, teams.length);
   const playoffWeekStart = league.playoffWeekStart ?? (regularWeeks + 1);
@@ -1856,7 +1903,10 @@ function seasonSetup({ league, teams, scheduleWeeks, week, projectionMap, catalo
   }
   return {
     regularWeeks, playoffTeams, rosterIds, remaining, playoffWeeks, paramsBy,
-    playoff: { playoffTeams, playoffWeeks, bracketOrder, divisionOf, divisionsEnabled, playoffReseed, forcedBracket },
+    playoff: {
+      playoffTeams, playoffWeeks, bracketOrder, divisionOf, divisionsEnabled, playoffReseed, forcedBracket,
+      actualResults: playoffActuals(priorFinalMatchups, playoffWeeks),
+    },
   };
 }
 
@@ -1891,10 +1941,13 @@ function seedStandings(rosterIds, wins, pf, coin, playoff) {
  *  while every unpicked matchup still simulates — so the Predictor can condition the
  *  title on a partially-clicked-through bracket. */
 function runBracket(seeded, playoff, drawScore) {
-  const { playoffTeams, playoffWeeks, bracketOrder, playoffReseed, forcedBracket } = playoff;
-  // Forced winner for matchup (round, idx) between a and b, else null. Only honored
-  // when the pick is actually one of the two teams in that matchup.
+  const { playoffTeams, playoffWeeks, bracketOrder, playoffReseed, forcedBracket, actualResults } = playoff;
+  // Forced winner for matchup (round, idx) between a and b, else null. A game that was
+  // actually played (actualResults) wins over everything; then the user's pick, only
+  // honored when the pick is actually one of the two teams in that matchup.
   const forcedWin = (round, idx, a, b) => {
+    const played = actualResults?.get(playoffWeeks[Math.min(round, playoffWeeks.length - 1)])?.get(pairKey(a, b));
+    if (played) return String(a) === played.winner ? a : b;
     if (!forcedBracket) return null;
     const w = forcedBracket[`${round}:${idx}`];
     if (w == null) return null;
@@ -1952,10 +2005,19 @@ function runBracket(seeded, playoff, drawScore) {
  * structure exactly, so the "round:idx" keys the client sends back as forcedBracket
  * line up with what the sim forces.
  */
+/** A played game's bracket fields: `final` (locked, not the user's to pick) + the real scores. */
+function finalOf(played) {
+  return played ? { final: true, points: played.points } : {};
+}
+
 export function bracketView(seeded, playoff) {
-  const { playoffTeams, playoffWeeks, bracketOrder, playoffReseed, forcedBracket } = playoff;
+  const { playoffTeams, playoffWeeks, bracketOrder, playoffReseed, forcedBracket, actualResults } = playoff;
   const wkOf = (r) => playoffWeeks[Math.min(r, playoffWeeks.length - 1)];
+  const playedOf = (round, a, b) => actualResults?.get(wkOf(round))?.get(pairKey(a, b)) ?? null;
+  // A played game's real winner first (same rule as runBracket), then the user's pick.
   const forcedWin = (round, idx, a, b) => {
+    const played = playedOf(round, a, b);
+    if (played) return String(a) === played.winner ? a : b;
     if (!forcedBracket) return null;
     const w = forcedBracket[`${round}:${idx}`];
     if (w == null) return null;
@@ -1982,7 +2044,8 @@ export function bracketView(seeded, playoff) {
         const forced = forcedWin(r, i, hi.id, lo.id);
         matchups.push({ round: r, idx: i, week: wkOf(r),
           a: { rosterId: String(hi.id), seed: hi.seed }, b: { rosterId: String(lo.id), seed: lo.seed },
-          winnerRosterId: forced != null ? String(forced) : null });
+          winnerRosterId: forced != null ? String(forced) : null,
+          ...finalOf(playedOf(r, hi.id, lo.id)) });
         if (forced != null) advancing.push(forced === hi.id ? hi : lo);
         else pending = true;
       }
@@ -2010,7 +2073,8 @@ export function bracketView(seeded, playoff) {
       const forced = forcedWin(r, i / 2, a.id, b.id);
       matchups.push({ round: r, idx: i / 2, week: wkOf(r),
         a: { rosterId: String(a.id), seed: a.seed }, b: { rosterId: String(b.id), seed: b.seed },
-        winnerRosterId: forced != null ? String(forced) : null });
+        winnerRosterId: forced != null ? String(forced) : null,
+        ...finalOf(playedOf(r, a.id, b.id)) });
       if (forced != null) next.push(forced === a.id ? a : b);
       else { next.push(null); pending = true; }
     }
@@ -2920,7 +2984,7 @@ export function analyzeTrade(ctx, { partnerRosterId, give = [], get = [], userDr
   // Same-seed CRN comparison.
   const inputsHash = computeInputsHash({ projectionVersion: active.version, teams, week, overlay: overlay ?? null });
   const seed = parseInt(computeSeedHash({ teams, week, overlay }).slice(0, 8), 16);
-  const base = { league, teams, scheduleWeeks, week, projectionMap, catalog, slotLabels, seed, scoreCache: new Map() };
+  const base = { league, teams, scheduleWeeks, week, projectionMap, catalog, slotLabels, seed, priorFinalMatchups: ctx.priorFinalMatchups, scoreCache: new Map() };
   const baseline = simulateSeason({ ...base, sims: TRADE_SIMS, cacheWrite: true, perSim: true });
   // Refresh each traded team's CURRENT-WEEK starters to the best lineup its NEW roster
   // can field. Without this the sim's current week keeps the pre-trade starters (and even
@@ -3049,7 +3113,7 @@ export function suggestCounter(ctx, { partnerRosterId, give = [], get = [], user
 
   const inputsHash = computeInputsHash({ projectionVersion: active.version, teams, week, overlay: overlay ?? null });
   const seed = parseInt(computeSeedHash({ teams, week, overlay }).slice(0, 8), 16);
-  const base = { league, teams, scheduleWeeks, week, projectionMap, catalog, slotLabels, seed, scoreCache: new Map() };
+  const base = { league, teams, scheduleWeeks, week, projectionMap, catalog, slotLabels, seed, priorFinalMatchups: ctx.priorFinalMatchups, scoreCache: new Map() };
   const replacementFor = replacementLevels(teams, projectionMap, catalog);
   const optimalStarters = (playerIds) =>
     optimalAssign(playerIds, slotLabels, projectionMap, catalog, week).map((a) => a.playerId).filter(Boolean);
@@ -3276,7 +3340,7 @@ export async function suggestTrades(ctx, { maxSim = 15, partnerRosterId = null, 
 
   const inputsHash = computeInputsHash({ projectionVersion: active.version, teams, week, overlay: overlay ?? null });
   const seed = parseInt(computeSeedHash({ teams, week, overlay }).slice(0, 8), 16);
-  const base = { league, teams, scheduleWeeks, week, projectionMap, catalog, slotLabels, seed, scoreCache: new Map() };
+  const base = { league, teams, scheduleWeeks, week, projectionMap, catalog, slotLabels, seed, priorFinalMatchups: ctx.priorFinalMatchups, scoreCache: new Map() };
   const replacementFor = replacementLevels(teams, projectionMap, catalog);
 
   // Best current-week lineup a roster can field — so the after-trade current week
@@ -3915,7 +3979,7 @@ export function priceTrade(ctx, { userRosterId, partnerRosterId, give = [], get 
   // CI, summed, compared — so a trade reads identically on every surface. The
   // market-lane pass (computeMovers) shares its season baseline via `baseline`
   // so the always-on lanes don't re-sim the pre-trade league once per lane.
-  const base = { league, teams, scheduleWeeks, week, projectionMap, catalog, slotLabels, seed, scoreCache: new Map() };
+  const base = { league, teams, scheduleWeeks, week, projectionMap, catalog, slotLabels, seed, priorFinalMatchups: ctx.priorFinalMatchups, scoreCache: new Map() };
   const futuresBefore = baseline ?? simulateSeason({ ...base, sims });
   // Swap goes live at targetStart: weeks before it keep the pre-trade pool (carried as
   // playersBefore), weeks at/after use the post-trade pool. targetStart == week is the
