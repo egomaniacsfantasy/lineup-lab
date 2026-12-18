@@ -2483,7 +2483,20 @@ export function simulateSeasonLive(baseline, liveDists) {
     const { standings, seeded } = seedStandings(rosterIds, wins, pf, coin, playoff);
     standings.forEach((id, i) => seedSums.set(id, seedSums.get(id) + (i + 1)));
     seeded.forEach((id) => playoffCounts.set(id, playoffCounts.get(id) + 1));
-    const champion = runBracket(seeded, playoff, (id, wk) => drawTeamScoreCRN(playoffParamsBy.get(id)?.get(wk), seed, sim, wk, id));
+    // A playoff round being played RIGHT NOW (postseason: the current week is a
+    // playoff week, so currentWeekPairs above is empty) draws from each team's LIVE
+    // distribution -- otherwise the live futures re-ran the bracket off the pregame
+    // projection and never moved while the playoff games played. Later rounds (and
+    // any team with no live dist) keep the cached pregame params.
+    const drawPlayoff = (id, wk) => {
+      const d = wk === week ? liveDists.get(id) : null;
+      if (d) {
+        const prng = mulberry32(streamSeed((seed ^ 0x2545f491) >>> 0, sim, wk, Number(id) || 0));
+        return Math.max(0, d.mean + Math.sqrt(Math.max(0, d.variance)) * gaussian(prng));
+      }
+      return drawTeamScoreCRN(playoffParamsBy.get(id)?.get(wk), seed, sim, wk, id);
+    };
+    const champion = runBracket(seeded, playoff, drawPlayoff);
     if (champion != null) titleCounts.set(champion, titleCounts.get(champion) + 1);
   }
 
