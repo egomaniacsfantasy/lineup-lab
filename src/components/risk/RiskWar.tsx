@@ -342,7 +342,7 @@ function TradePanel({
     const out: Array<{ id: string; from: number }> = [];
     for (const t of alive(war)) {
       if (t === USER_TEAM) continue;
-      for (const id of war.rosters[t] ?? []) if (legalGives(war, USER_TEAM, id).length) out.push({ id, from: t });
+      for (const id of war.rosters[t] ?? []) if (legalGives(war, USER_TEAM, id, t).length) out.push({ id, from: t });
     }
     return out.sort((a, b) => pl(b.id).avg - pl(a.id).avg);
   }, [war]);

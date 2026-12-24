@@ -182,24 +182,26 @@ export interface AiParams {
 }
 
 /**
- * Self-play result (2026-12-24, 5 generations x 300 all-AI wars on 24
- * boards): this set beat the hand-set first version 55.3% +/- 3.1% of games
- * over 1,000 fresh head-to-head games (6 seats each; even is 50%). It
- * values held regions and plain territory more and worries about leaders
- * less than the hand-set weights did (holdTurns 3, progress 1.2,
- * perTerritory 0.35, attackRate 0.35, rivalBase 0.2, rivalLeader 0.45,
- * rivalNeighbour 0.15, pressure 0.1, noise 0.12).
+ * Self-play result under the TRADE rules (2026-12-24, 10 generations x 600
+ * all-AI wars on 24 boards, ranked by win rate): this set beat the previous
+ * default 60.5% +/- 2.5% over 1,497 fresh head-to-head games (6 seats each;
+ * even is 50%). Compared with it, it puts far more weight on holding land
+ * (whole regions and single territories alike) relative to hurting rivals,
+ * and cares more about neighbours than about the leader. Previous default
+ * (tuned under the old steal rules): holdTurns 4.78, progress 1.34,
+ * perTerritory 0.74, attackRate 0.38, rivalBase 0.15, rivalLeader 0.15,
+ * rivalNeighbour 0.03, pressure 0.09, noise 0.16.
  */
 export const DEFAULT_AI: AiParams = {
-  holdTurns: 4.78,
-  progress: 1.34,
-  perTerritory: 0.74,
-  attackRate: 0.38,
-  rivalBase: 0.15,
-  rivalLeader: 0.15,
-  rivalNeighbour: 0.03,
-  pressure: 0.09,
-  noise: 0.16,
+  holdTurns: 11.88,
+  progress: 2.37,
+  perTerritory: 10.06,
+  attackRate: 0.3,
+  rivalBase: 0.12,
+  rivalLeader: 0.05,
+  rivalNeighbour: 0.16,
+  pressure: 0.12,
+  noise: 0.1,
 };
 
 
@@ -330,6 +332,19 @@ export interface AttackOption {
   notes: string[];
 }
 
+/** Enemy territories a team can attack, each with one of its own that borders it. */
+function targets(s: WarState, team: number) {
+  const seen = new Map<string, string>();
+  for (const t of ALL) {
+    if (s.owner[t] !== team) continue;
+    for (const n of near(t)) {
+      const o = s.owner[n];
+      if (o !== undefined && o !== team && !seen.has(n)) seen.set(n, t);
+    }
+  }
+  return seen;
+}
+
 export function attackOptions(s: WarState, team: number, noiseSeed?: number): AttackOption[] {
   const owner = ownerMap(s);
   const teams = alive(s);
@@ -338,14 +353,7 @@ export function attackOptions(s: WarState, team: number, noiseSeed?: number): At
   const weights = rivalWeights(owner, team, teams, beat, P);
   const base = utility(owner, team, teams, weights, beat, P);
   const r = noiseSeed === undefined ? null : rng(noiseSeed);
-  const seen = new Map<string, string>();
-  for (const t of ALL) {
-    if (owner.get(t) !== team) continue;
-    for (const n of near(t)) {
-      const o = owner.get(n);
-      if (o !== undefined && o !== team && !seen.has(n)) seen.set(n, t);
-    }
-  }
+  const seen = targets(s, team);
   const me = teamMoments(s.rosters[team] ?? []);
   const out: AttackOption[] = [];
   const heldBefore = new Set(heldRegions(owner, team).map((x) => x.id));
@@ -414,8 +422,8 @@ export function lineupLegal(ids: string[]) {
 const swapIn = (ids: string[], out: string, inn: string) => ids.map((x) => (x === out ? inn : x));
 
 /** Would sending `give` for `take` leave both lineups legal? */
-export function tradeLegal(s: WarState, team: number, take: string, give: string) {
-  const from = ownerOfPlayer(s, take);
+export function tradeLegal(s: WarState, team: number, take: string, give: string, known?: number) {
+  const from = known ?? ownerOfPlayer(s, take);
   if (from === null || from === team || s.eliminated.includes(from)) return false;
   if (!(s.rosters[team] ?? []).includes(give)) return false;
   return (
@@ -429,11 +437,15 @@ function ownerOfPlayer(s: WarState, id: string) {
 }
 
 /** Players of a team that could go out in exchange for `take`, worst first. */
-export function legalGives(s: WarState, team: number, take: string) {
+export function legalGives(s: WarState, team: number, take: string, from?: number) {
+  const known = from ?? ownerOfPlayer(s, take) ?? undefined;
   return (s.rosters[team] ?? [])
-    .filter((give) => tradeLegal(s, team, take, give))
+    .filter((give) => tradeLegal(s, team, take, give, known))
     .sort((a, b) => moments(pl(a)).m - moments(pl(b)).m);
 }
+
+/** How many of the best-scoring candidate deals get the full board re-rate. */
+const TRADE_RERATES = 15;
 
 export interface TradeOption {
   take: string;
@@ -470,12 +482,12 @@ export function tradeOptions(s: WarState, team: number, noiseSeed?: number): Tra
   pool.sort((a, b) => b.m - a.m);
   const out: TradeOption[] = [];
   for (const c of pool) {
-    const give = legalGives(s, team, c.id)[0];
+    const give = legalGives(s, team, c.id, c.from)[0];
     if (!give) continue;
     const gm = moments(pl(give)).m;
     if (c.m <= gm) continue;
     let gain = 0;
-    if (out.length < 40) {
+    if (out.length < TRADE_RERATES) {
       const moved = {
         ...s.rosters,
         [c.from]: swapIn(s.rosters[c.from], c.id, give),
@@ -518,7 +530,7 @@ function startTurn(s: WarState): WarState {
   next.tradesLeft = trades;
   next.battle = null;
   next.stage = trades > 0 ? 'trade' : 'attack';
-  if (next.stage === 'attack' && !attackOptions(next, team).length) {
+  if (next.stage === 'attack' && !targets(next, team).size) {
     next.log = [...next.log, entry(next, team, 'skip', `${warTeamName(team)} has nobody to attack.`)];
     next.stage = 'result';
   }
@@ -554,7 +566,7 @@ export const onTurn = (s: WarState) => s.order[s.turn];
 function toAttack(s: WarState): WarState {
   const team = onTurn(s);
   const after = { ...s, stage: 'attack' as const, tradesLeft: 0 };
-  if (!attackOptions(after, team).length) {
+  if (!targets(after, team).size) {
     return { ...after, stage: 'result', log: [...after.log, entry(after, team, 'skip', `${warTeamName(team)} has nobody to attack.`)] };
   }
   return after;
@@ -599,8 +611,15 @@ export function skipTrades(s: WarState): WarState {
 export function attack(s: WarState, target: string, why?: string): WarState {
   const team = onTurn(s);
   if (s.stage !== 'attack') return s;
-  const opt = attackOptions(s, team).find((o) => o.target === target);
-  if (!opt) return s;
+  // Only the target's owner, a bordering territory and the odds are needed
+  // here, so skip rating every option again.
+  const from = targets(s, team).get(target);
+  if (!from) return s;
+  const opt = {
+    from,
+    defender: s.owner[target],
+    pWin: beatProb(s.rosters[team] ?? [], s.rosters[s.owner[target]] ?? []),
+  };
   const r = rng((s.seed ^ ((s.counter + 1) * 2246822519)) >>> 0);
   const att = (s.rosters[team] ?? []).map((id) => ({ id, score: drawScore(pl(id), r) }));
   const def = (s.rosters[opt.defender] ?? []).map((id) => ({ id, score: drawScore(pl(id), r) }));
