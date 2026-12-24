@@ -792,7 +792,11 @@ and the connect screen consumes it on read.
   on. The multi-move start/sit note drops its reference to the "Set optimal
   lineup" button when the button is not there.
 
-- **Fantasy Risk (prototype, More > Labs, `/risk`).** A Risk-style league
+- **Fantasy Risk (prototype, More > Labs, `/risk`).** Open to anyone with
+  the link, on any device: `/risk` and `/risk/draft` are served by
+  `RiskStandalone` in `src/App.tsx` ahead of the auth gate, the phone gate
+  and the league bootstrap, since the game runs entirely in the browser and
+  uses no account or league data (state is per browser). A Risk-style league
   format under discussion. The 32 NFL teams are territories: each owns the land
   closer to its stadium than to any other (a Voronoi map clipped to the lower
   48), and two teams can attack each other when their land touches (67

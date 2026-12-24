@@ -1,4 +1,4 @@
-import { Navigate, Outlet, Route, Routes } from 'react-router-dom';
+import { Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom';
 import { AppShell } from './components/layout/AppShell';
 import { MobileGate } from './components/layout/MobileGate';
 import { MobileHub } from './components/layout/MobileHub';
@@ -78,8 +78,7 @@ function AppRoutes() {
               </Route>
               <Route path="/projections" element={<Navigate replace to="/rankings?view=sheet" />} />
               <Route path="/admin/projections" element={<AdminProjectionsPage />} />
-              <Route path="/risk" element={<FantasyRiskPage />} />
-              <Route path="/risk/draft" element={<FantasyRiskDraftPage />} />
+              {/* /risk and /risk/draft are served by RiskStandalone, above every gate. */}
               {/* The demo is a marketing destination, so it answers for
                   everybody. A link that works for a stranger and breaks for
                   the people who already signed up is the worst version of it,
@@ -211,8 +210,30 @@ function PhoneApp() {
   );
 }
 
+/**
+ * Fantasy Risk stands alone: it runs entirely in the browser and needs no
+ * account, league or season data, so it skips the auth gate, the phone gate
+ * and the league bootstrap. Otherwise a phone could never reach it (every
+ * phone URL is the hub or the gate) and a desktop waited on a league load
+ * for a page that uses none of it.
+ */
+function RiskStandalone() {
+  return (
+    <div className="risk-standalone" style={{ minHeight: '100vh', padding: '16px 12px 48px' }}>
+      <Routes>
+        <Route path="/risk" element={<FantasyRiskPage />} />
+        <Route path="/risk/draft" element={<FantasyRiskDraftPage />} />
+        <Route path="*" element={<Navigate replace to="/risk" />} />
+      </Routes>
+    </div>
+  );
+}
+
 export default function App() {
   const phone = useIsPhone();
+  const { pathname } = useLocation();
+
+  if (pathname === '/risk' || pathname.startsWith('/risk/')) return <RiskStandalone />;
 
   return (
     <AuthProvider>
