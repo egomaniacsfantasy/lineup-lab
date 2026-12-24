@@ -765,3 +765,21 @@
 .risk-team--out {
   opacity: 0.7;
 }
+
+.risk-war__trade {
+  margin: 10px 0;
+  padding: 10px 12px;
+  border: 1px solid var(--amber);
+  border-radius: 12px;
+  font-family: var(--font-ui);
+  font-size: 13px;
+}
+
+.risk-war__trade p {
+  margin: 0 0 8px;
+  color: var(--text-primary);
+}
+
+.risk-war__posf {
+  margin: 8px 0;
+}

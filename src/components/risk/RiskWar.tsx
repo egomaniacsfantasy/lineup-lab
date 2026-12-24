@@ -9,10 +9,11 @@ import {
   endTurn,
   heldRegions,
   onTurn,
-  MIN_ROSTER,
-  steal,
-  stealOptions,
+  legalGives,
+  skipTrades,
   teamMoments,
+  trade,
+  tradeOptions,
   type Battle,
   type WarState,
 } from '../../risk/war';
@@ -21,9 +22,9 @@ import { ownerLook, regionHolders, teamColor } from '../../risk/colors';
 import { RiskBoardMap, type BoardLine } from './RiskBoardMap';
 
 /**
- * The war, one turn at a time. AI turns play themselves (steal, attack,
+ * The war, one turn at a time. AI turns play themselves (trades, attack,
  * result) with a pause between steps so you can follow the board; on your
- * turn you steal (if you held a region when the turn began), then pick an
+ * turn you trade (if you held a region when the turn began), then pick an
  * attack from the options, each with its chance and expected scores.
  */
 
@@ -31,7 +32,8 @@ const logoUrl = (abbr: string) => apiUrl(`/api/img/logo/${abbr.toLowerCase()}`);
 const fmt = (n: number) => n.toFixed(1);
 const name = (t: number) => (t === USER_TEAM ? 'You' : `AI ${t}`);
 const pl = (id: string) => PLAYERS_BY_ID.get(id) as RiskPlayer;
-const DELAY = { normal: { steal: 700, attack: 900, result: 1600 }, fast: { steal: 60, attack: 60, result: 90 } };
+const DELAY = { normal: { trade: 700, attack: 900, result: 1600 }, fast: { trade: 60, attack: 60, result: 90 } };
+const POS_FILTERS = ['ALL', 'QB', 'RB', 'WR', 'TE', 'K', 'DEF'] as const;
 
 export function RiskWar({ war, setWar }: { war: WarState; setWar: (fn: (w: WarState) => WarState) => void }) {
   const [paused, setPaused] = useState(false);
@@ -45,7 +47,7 @@ export function RiskWar({ war, setWar }: { war: WarState; setWar: (fn: (w: WarSt
   // AI turns play themselves.
   useEffect(() => {
     if (!aiTurn || paused) return;
-    let ms = DELAY[speed][war.stage as 'steal' | 'attack' | 'result'] ?? 500;
+    let ms = DELAY[speed][war.stage as 'trade' | 'attack' | 'result'] ?? 500;
     // Leave time to watch a battle you are in.
     const b = war.battle;
     if (war.stage === 'result' && speed === 'normal' && b && (b.attacker === USER_TEAM || b.defender === USER_TEAM)) {
@@ -58,10 +60,6 @@ export function RiskWar({ war, setWar }: { war: WarState; setWar: (fn: (w: WarSt
   const myTurn = !aiTurn && war.stage !== 'over' && team === USER_TEAM;
   const options = useMemo(
     () => (myTurn && war.stage === 'attack' ? attackOptions(war, USER_TEAM) : []),
-    [myTurn, war],
-  );
-  const steals = useMemo(
-    () => (myTurn && war.stage === 'steal' ? stealOptions(war, USER_TEAM) : []),
     [myTurn, war],
   );
   const choice = options.find((o) => o.target === picked) ?? null;
@@ -161,57 +159,7 @@ export function RiskWar({ war, setWar }: { war: WarState; setWar: (fn: (w: WarSt
 
       <div className="risk-draft__grid">
         <div className="risk-bid__main">
-          {myTurn && war.stage === 'steal' ? (
-            <section className="risk-draft__panel">
-              <div className="risk-draft__panel-head">
-                <h2 className="risk-section__title">
-                  Steal {war.stealsLeft} {war.stealsLeft === 1 ? 'player' : 'players'}
-                </h2>
-                {steals[0] ? (
-                  <button className="risk-chip" onClick={() => setWar((w) => steal(w, steals[0].id))} type="button">
-                    AI pick: {pl(steals[0].id).name}
-                  </button>
-                ) : null}
-              </div>
-              <p className="risk-page__hint">
-                You held {heldRegions(owner, USER_TEAM).map((r) => `${r.name} (${REGION_VALUE.get(r.id)})`).join(' and ')}{' '}
-                when your turn began. Take anyone from a team still playing (each keeps at least {MIN_ROSTER} players). Your roster grows.
-              </p>
-              <table className="risk-table">
-                <thead>
-                  <tr>
-                    <th>Player</th>
-                    <th>Pos</th>
-                    <th>From</th>
-                    <th className="num">Avg</th>
-                    <th />
-                  </tr>
-                </thead>
-                <tbody>
-                  {steals.slice(0, 40).map((o) => (
-                    <tr key={o.id}>
-                      <td>
-                        <span className="risk-table__name">{pl(o.id).name}</span>{' '}
-                        <span className="risk-table__team">{pl(o.id).team}</span>
-                      </td>
-                      <td>{pl(o.id).pos}</td>
-                      <td>{name(o.from)}</td>
-                      <td className="num">{fmt(pl(o.id).avg)}</td>
-                      <td>
-                        <button
-                          className="risk-chip risk-chip--small"
-                          onClick={() => setWar((w) => steal(w, o.id))}
-                          type="button"
-                        >
-                          Steal
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </section>
-          ) : null}
+          {myTurn && war.stage === 'trade' ? <TradePanel owner={owner} setWar={setWar} war={war} /> : null}
 
           {myTurn && war.stage === 'attack' ? (
             <section className="risk-draft__panel">
@@ -287,8 +235,8 @@ export function RiskWar({ war, setWar }: { war: WarState; setWar: (fn: (w: WarSt
                 <tr>
                   <th>Team</th>
                   <th className="num">Terr</th>
-                  <th className="num" title="Players stolen per turn from regions held">
-                    Steal
+                  <th className="num" title="Trades a turn from regions held">
+                    Trades
                   </th>
                   <th className="num">Roster</th>
                   <th className="num">Exp</th>
@@ -356,7 +304,7 @@ export function RiskWar({ war, setWar }: { war: WarState; setWar: (fn: (w: WarSt
                   {out
                     ? 'Eliminated; these players have left the game.'
                     : `${terr} ${terr === 1 ? 'territory' : 'territories'}${
-                        held.length ? `, holds ${held.map((r) => `${r.name} (steal ${REGION_VALUE.get(r.id)})`).join(', ')}` : ''
+                        held.length ? `, holds ${held.map((r) => `${r.name} (trades ${REGION_VALUE.get(r.id)})`).join(', ')}` : ''
                       }`}
                 </p>
                 <ul className="risk-team__slots risk-war__roster">
@@ -374,6 +322,122 @@ export function RiskWar({ war, setWar }: { war: WarState; setWar: (fn: (w: WarSt
         </div>
       </section>
     </div>
+  );
+}
+
+function TradePanel({
+  war,
+  owner,
+  setWar,
+}: {
+  war: WarState;
+  owner: Map<string, number>;
+  setWar: (fn: (w: WarState) => WarState) => void;
+}) {
+  const [pos, setPos] = useState<(typeof POS_FILTERS)[number]>('ALL');
+  const [take, setTake] = useState<string | null>(null);
+  const best = useMemo(() => tradeOptions(war, USER_TEAM)[0] ?? null, [war]);
+  // Everyone on a team still playing that you could legally trade for.
+  const pool = useMemo(() => {
+    const out: Array<{ id: string; from: number }> = [];
+    for (const t of alive(war)) {
+      if (t === USER_TEAM) continue;
+      for (const id of war.rosters[t] ?? []) if (legalGives(war, USER_TEAM, id).length) out.push({ id, from: t });
+    }
+    return out.sort((a, b) => pl(b.id).avg - pl(a.id).avg);
+  }, [war]);
+  const shown = pool.filter((p) => pos === 'ALL' || pl(p.id).pos === pos).slice(0, 60);
+  const gives = take ? legalGives(war, USER_TEAM, take) : [];
+  const doTrade = (t: string, g: string) => {
+    setWar((w) => trade(w, t, g));
+    setTake(null);
+  };
+  return (
+    <section className="risk-draft__panel">
+      <div className="risk-draft__panel-head">
+        <h2 className="risk-section__title">
+          {war.tradesLeft} {war.tradesLeft === 1 ? 'trade' : 'trades'} left
+        </h2>
+        <span className="risk-draft__filters">
+          {best && best.value > 0 ? (
+            <button className="risk-chip" onClick={() => doTrade(best.take, best.give)} type="button">
+              AI pick: {pl(best.take).name} for {pl(best.give).name}
+            </button>
+          ) : null}
+          <button className="risk-chip" onClick={() => setWar((w) => skipTrades(w))} type="button">
+            Done trading
+          </button>
+        </span>
+      </div>
+      <p className="risk-page__hint">
+        You held {heldRegions(owner, USER_TEAM).map((r) => `${r.name} (${REGION_VALUE.get(r.id)})`).join(' and ')} when your
+        turn began. Each trade takes one player from a team still playing and sends one of yours back; both lineups must
+        stay legal (QB, 2 RB, 2 WR, TE, FLEX, K, DEF), so a WR can go out for an RB when your FLEX covers it. Pick who to take,
+        then who to send.
+      </p>
+      {take ? (
+        <div className="risk-war__trade">
+          <p>
+            Take <strong>{pl(take).name}</strong> ({pl(take).pos}, {fmt(pl(take).avg)}) and send back:
+          </p>
+          <div className="risk-draft__filters">
+            {gives.map((g) => (
+              <button className="risk-chip" key={g} onClick={() => doTrade(take, g)} type="button">
+                {pl(g).name} ({pl(g).pos}, {fmt(pl(g).avg)}, net {pl(take).avg - pl(g).avg >= 0 ? '+' : ''}
+                {fmt(pl(take).avg - pl(g).avg)})
+              </button>
+            ))}
+            <button className="risk-chip" onClick={() => setTake(null)} type="button">
+              Cancel
+            </button>
+          </div>
+        </div>
+      ) : null}
+      <div className="risk-draft__filters risk-war__posf">
+        {POS_FILTERS.map((p) => (
+          <button aria-pressed={pos === p} className="risk-chip risk-chip--small" key={p} onClick={() => setPos(p)} type="button">
+            {p === 'ALL' ? 'All' : p}
+          </button>
+        ))}
+      </div>
+      <table className="risk-table">
+        <thead>
+          <tr>
+            <th>Player</th>
+            <th>Pos</th>
+            <th>Team</th>
+            <th className="num">Avg</th>
+            <th />
+          </tr>
+        </thead>
+        <tbody>
+          {shown.map((o) => (
+            <tr key={o.id}>
+              <td>
+                <span className="risk-table__name">{pl(o.id).name}</span>{' '}
+                <span className="risk-table__team">{pl(o.id).team}</span>
+              </td>
+              <td>{pl(o.id).pos}</td>
+              <td>
+                <span className="risk-war__swatch" style={{ background: teamColor(o.from) }} />
+                {name(o.from)}
+              </td>
+              <td className="num">{fmt(pl(o.id).avg)}</td>
+              <td>
+                <button
+                  aria-pressed={take === o.id}
+                  className="risk-chip risk-chip--small"
+                  onClick={() => setTake(o.id)}
+                  type="button"
+                >
+                  Take
+                </button>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
   );
 }
 

@@ -166,7 +166,7 @@ export function RiskBoardMap({
             {r.name.toUpperCase()}
           </text>
           <text className="risk-label__value" x={r.label[0]} y={r.label[1] + 9}>
-            {`Steal ${regionValue(r.id)}`}
+            {`Trades ${regionValue(r.id)}`}
           </text>
           {regionHolder?.(r.id) ? (
             <text className="risk-label__held" style={{ fill: regionHolder(r.id)?.color }} x={r.label[0]} y={r.label[1] + 22}>

@@ -196,7 +196,7 @@ function BidForm({
                     <img alt="" height={22} src={logoUrl(t)} width={22} />
                     <span className="risk-bid__abbr">{t}</span>
                     <span className="risk-bid__region">
-                      {REGION_OF.get(t)?.name} (steal {REGION_VALUE.get(REGION_OF.get(t)?.id ?? '')})
+                      {REGION_OF.get(t)?.name} (trades {REGION_VALUE.get(REGION_OF.get(t)?.id ?? '')})
                     </span>
                   </div>
                   <div className="risk-bid__terr-stats">

@@ -27,7 +27,7 @@
  * Each team takes 2 of the 32 territories in a second snake draft; 8 stay
  * neutral. A territory is worth what it does for the team's final map:
  *   - stacking: owning more of one region is worth more than spreading out,
- *     and a region you could complete is worth its steal value;
+ *     and a region you could complete is worth its trade value;
  *   - blocking: a territory in a region another team has started on spoils
  *     that team's run at it;
  *   - safety: territories that touch each other defend together, and every
@@ -328,7 +328,7 @@ for (const [a, b] of BORDERS) {
 }
 export const neighboursOf = (abbr: string) => NEIGHBOURS.get(abbr) ?? [];
 
-/** Region steal values by the sum rule (same as the board page). */
+/** Region trade values by the sum rule (same as the board page). */
 export const REGION_VALUE = new Map(
   RISK_REGIONS.map((r) => {
     const inside = new Set(r.teams);
@@ -367,7 +367,7 @@ export const territoryOnClock = (s: TerritoryDraftState) => snakeTeam(s.order, s
 
 /**
  * How good a map is for one team.
- *  - Regions: for each region, its steal value times (share owned)^2, halved
+ *  - Regions: for each region, its trade value times (share owned)^2, halved
  *    when another team also holds part of it. The square is what makes
  *    stacking beat spreading.
  *  - Contiguity: +0.4 for each border between two of the team's territories.
@@ -442,7 +442,7 @@ export function aiTerritoryPick(state: TerritoryDraftState, team: number) {
   const mineInRegion = region?.teams.filter((x) => owner.get(x) === team).length ?? 0;
   const reasons: string[] = [];
   if (mineInRegion) reasons.push(`stacks with my ${mineInRegion} in ${region?.name}`);
-  else reasons.push(`opens ${region?.name} (steal ${REGION_VALUE.get(region?.id ?? '')})`);
+  else reasons.push(`opens ${region?.name} (trades ${REGION_VALUE.get(region?.id ?? '')})`);
   if (best.rivalsHurt > 0.05) reasons.push('blocks a rival who started on that region');
   if (neighboursOf(best.t).some((n) => owner.get(n) === team)) reasons.push('borders my other territory');
   return { abbr: best.t, why: `${best.t}: ${reasons.join('; ')}.` };

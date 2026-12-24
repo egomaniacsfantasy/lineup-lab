@@ -852,33 +852,38 @@ and the connect screen consumes it on read.
 
   **War (`src/risk/war.ts`, UI `src/components/risk/RiskWar.tsx`).** "Start
   the war" from the finished board. Sequential prototype: the turn order is
-  drawn once when the war starts and kept every round. At the start of a
-  turn, each region held whole (checked at that moment; completing one
-  mid-turn pays next turn) lets the team steal its value in players (any
-  position, rosters grow past 9). Teams still playing keep at least 7
-  players (`MIN_ROSTER`) and only they can be robbed; an eliminated team's
-  players leave the game, so no roster can grow past what the live teams
-  can give up. Then the team must attack one enemy territory bordering
-  one of its own: whole roster against whole roster, one simulated week each
-  (empirical draws), exact tie random; win and it changes hands, lose and
-  nothing else happens. No territories left = eliminated; the last team
-  standing wins. The AI scores a board per team in steal units (held regions
-  times steal value over a few turns, discounted by survival odds against
+  drawn once when the war starts and kept every round. Every roster is
+  always exactly one legal lineup (QB, 2 RB, 2 WR, TE, FLEX of RB/WR/TE, K,
+  DEF), so no team ever has more than 9 players. At the start of a turn,
+  each region held whole (checked at that moment; completing one mid-turn
+  pays next turn) gives the team its value in TRADES: take one player from a
+  team still playing and send one of yours back, legal only if both lineups
+  stay legal (`lineupLegal` / `tradeLegal`; positions need not match when
+  the FLEX absorbs it). Trades are optional ("Done trading"). Steals were
+  replaced by trades on 2026-12-24 because growing rosters made battles
+  near-certain (a 10-man team beat a team robbed to 7 about 97 to 99% of the
+  time). Then the team must attack one enemy territory bordering one of its
+  own: 9 against 9, one simulated week each (empirical draws), exact tie
+  random; win and it changes hands, lose and nothing else happens. No
+  territories left = eliminated (its players leave the game); the last team
+  standing wins. The AI scores a board per team in trade units (held regions
+  times trade value over a few turns, discounted by survival odds against
   bordering enemies; partial regions by share squared; a little per
   territory; pressure on bordering enemy land; elimination very negative)
   and maximizes its own value minus a weighted sum of rivals' (more weight
   on leaders and neighbours). Attacks: chance to win (normal approximation on
   exact per-player moments) times the change in that utility, small noise.
-  Steals: the board is re-rated with each top candidate moved, and the move
-  that most improves its position while weakening the rivals it fears wins.
-  Weights live in `AiParams` / `DEFAULT_AI` and are tuned by self-play:
-  `npx tsx scripts/risk/tune_war_ai.ts [generations] [games]` (16 weight
-  sets per generation in all-AI wars, best 6 survive and mutate, then the
-  winner plays the default head to head). Your turn shows every attack with
-  its chance, both expected totals and SDs, region notes, the AI's pick and
-  attack lines; battles you are in play live; every team's full lineup is
-  listed below the board. AI turns play themselves (Pause, Fast).
-
+  Trades: for each player it could take it sends back its weakest legal
+  player, re-rates the board with the deal done, takes the best deal and
+  passes when none helps. Weights live in `AiParams` / `DEFAULT_AI` and are
+  tuned by self-play: `npx tsx scripts/risk/tune_war_ai.ts [generations]
+  [games]` (16 weight sets per generation in all-AI wars, best 6 survive and
+  mutate, then the winner plays the default head to head). Your turn shows
+  the trade market (take, then pick who to send from the legal options, or
+  the AI's pick), every attack with its chance, both expected totals and
+  SDs, region notes, the AI's pick and attack lines; battles you are in play
+  live; every team's lineup is listed below the board. AI turns play
+  themselves (Pause, Fast).
   **Board colours (`src/risk/colors.ts`).** A deliberate exception to the
   colour rule, limited to the Fantasy Risk game pages, asked for by the user:
   each AI owns a hue (land and number badge), you stay amber, open land is

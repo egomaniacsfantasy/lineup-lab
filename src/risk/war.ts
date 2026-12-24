@@ -2,40 +2,37 @@
  * Fantasy Risk: the war.
  *
  * THE RULES (prototype, sequential turns)
- * The turn order is drawn once when the war starts and holds every round. A
- * turn is:
- *  1. Steal. Every region you hold COMPLETELY at the start of your turn lets
- *     you steal its value in players (Florida 1, Deep South 3, both 4) from
- *     any other team. A region you complete during your turn pays from your
- *     next turn on. Your roster grows past 9; any position. A team still in
- *     the game keeps at least MIN_ROSTER (7) players.
+ * The turn order is drawn once when the war starts and holds every round.
+ * Every roster is always exactly one legal lineup: QB, 2 RB, 2 WR, TE, FLEX
+ * (RB, WR or TE), K, DEF. A turn is:
+ *  1. Trade. Every region you hold COMPLETELY at the start of your turn gives
+ *     you its value in trades (Florida 1, Deep South 3, both 4). A trade takes
+ *     one player from any team still playing and sends one of yours back, and
+ *     both lineups must stay legal afterwards. Positions need not match: a
+ *     WR for an RB is fine when the FLEX absorbs it. Trades are optional. A
+ *     region you complete during your turn pays from your next turn on.
  *  2. Attack. You must attack one enemy territory that borders one of yours.
- *     Your whole roster plays their whole roster, one simulated week each
- *     (exact tie: random). Win and the territory is yours; lose and nothing
- *     else happens.
- * A team with no territories is eliminated and its players leave the game
- * (nobody can steal them). The last team standing wins.
+ *     Your 9 play their 9, one simulated week each (exact tie: random). Win
+ *     and the territory is yours; lose and nothing else happens.
+ * A team with no territories is eliminated and its players leave the game.
+ * The last team standing wins.
  *
  * HOW THE AI PLAYS
- * It scores a board for each team in steal units (one steal = one player a
- * turn):
- *  - a region held whole is worth its steal value for several turns, scaled
+ * It scores a board for each team in trade units (one trade a turn):
+ *  - a region held whole is worth its trade value for several turns, scaled
  *    by how likely it is to survive (the bordering enemies and their chance
  *    of beating this team);
  *  - a region partly held is worth progress toward that, growing with the
  *    square of the share held, so the last piece is worth the most;
- *  - every territory is worth a little on its own (it is somewhere to attack
- *    from and a step from elimination).
+ *  - every territory is worth a little on its own, and so is being able to
+ *    beat the enemy land it touches.
  * Its utility is its own score minus a weighted sum of every rival's, with
- * more weight on the leaders and on its neighbours, so it will break up a
- * region a rival is about to complete or already holds rather than only
- * grabbing for itself. Every legal attack is rated as chance to win times
- * the change in utility, with a little noise, and it takes the best (there
- * is no cost to losing, so it is pure expected value). For a steal it
- * re-rates the whole board with each candidate moved onto its roster: the
- * pick that most improves its position (holding its land, beating its
- * neighbours) while weakening the rivals it fears (leaders, neighbours) wins,
- * with a little noise. The weights (AiParams) were tuned by self-play.
+ * more weight on the leaders and on its neighbours. Every legal attack is
+ * rated as chance to win times the change in utility, with a little noise,
+ * and it takes the best (there is no cost to losing). For a trade it
+ * re-rates the whole board with each candidate deal done: it takes the deal
+ * that most improves its position while weakening the rivals it fears, and
+ * passes when no deal helps. The weights (AiParams) are tuned by self-play.
  */
 import { BORDERS, RISK_REGIONS } from '../data/riskMap';
 import { POSITION_DIST, type RiskPlayer } from '../data/riskPlayers';
@@ -45,7 +42,7 @@ export interface WarLog {
   n: number;
   round: number;
   team: number;
-  kind: 'steal' | 'attack' | 'out' | 'win' | 'skip';
+  kind: 'trade' | 'attack' | 'out' | 'win' | 'skip';
   text: string;
   why?: string;
 }
@@ -69,8 +66,8 @@ export interface WarState {
   round: number;
   order: number[];
   turn: number;
-  stage: 'steal' | 'attack' | 'result' | 'over';
-  stealsLeft: number;
+  stage: 'trade' | 'attack' | 'result' | 'over';
+  tradesLeft: number;
   owner: Record<string, number>;
   rosters: Record<number, string[]>;
   eliminated: number[];
@@ -157,7 +154,7 @@ export function heldRegions(owner: Map<string, number>, team: number) {
   return RISK_REGIONS.filter((r) => r.teams.every((t) => owner.get(t) === team));
 }
 
-export const stealsFor = (owner: Map<string, number>, team: number) =>
+export const tradesFor = (owner: Map<string, number>, team: number) =>
   heldRegions(owner, team).reduce((n, r) => n + (REGION_VALUE.get(r.id) ?? 1), 0);
 
 /* ----------------------------------------------------------- valuation -- */
@@ -205,8 +202,6 @@ export const DEFAULT_AI: AiParams = {
   noise: 0.16,
 };
 
-/** Teams still in the game keep at least this many players. */
-export const MIN_ROSTER = 7;
 
 type Beat = (a: number, b: number) => number;
 
@@ -246,7 +241,7 @@ function holdChance(owner: Map<string, number>, t: string, team: number, beat: B
   return hold;
 }
 
-/** A team's board value in steal units, as judged with weights P. */
+/** A team's board value in trade units, as judged with weights P. */
 export function boardValue(owner: Map<string, number>, team: number, beat: Beat, P: AiParams = DEFAULT_AI) {
   let v = 0;
   let any = false;
@@ -367,7 +362,7 @@ export function attackOptions(s: WarState, team: number, noiseSeed?: number): At
     const defLeft = ALL.filter((t) => owner.get(t) === defender).length;
     owner.set(target, defender);
     const notes: string[] = [];
-    if (completes && region) notes.push(`completes ${region.name} (steal ${REGION_VALUE.get(region.id)})`);
+    if (completes && region) notes.push(`completes ${region.name} (${REGION_VALUE.get(region.id)} ${REGION_VALUE.get(region.id) === 1 ? 'trade' : 'trades'} a turn)`);
     else if (region && mineNow > 1) notes.push(`${mineNow} of ${region.teams.length} in ${region.name}`);
     if (defHeld && region) notes.push(`breaks ${defender === USER_TEAM ? 'your' : `AI ${defender}'s`} ${region.name}`);
     if (defLeft === 0) notes.push(`eliminates ${defender === USER_TEAM ? 'you' : warTeamName(defender)}`);
@@ -393,36 +388,69 @@ export function aiAttack(s: WarState, team: number) {
   return opts[0] ?? null;
 }
 
-/* -------------------------------------------------------------- steals -- */
+/* -------------------------------------------------------------- trades -- */
 
-export interface StealOption {
-  id: string;
+/** Is this exactly one legal lineup: QB, 2 RB, 2 WR, TE, FLEX, K, DEF? */
+export function lineupLegal(ids: string[]) {
+  if (ids.length !== 9) return false;
+  let qb = 0;
+  let rb = 0;
+  let wr = 0;
+  let te = 0;
+  let k = 0;
+  let def = 0;
+  for (const id of ids) {
+    const p = pl(id).pos;
+    if (p === 'QB') qb += 1;
+    else if (p === 'RB') rb += 1;
+    else if (p === 'WR') wr += 1;
+    else if (p === 'TE') te += 1;
+    else if (p === 'K') k += 1;
+    else def += 1;
+  }
+  return qb === 1 && k === 1 && def === 1 && rb >= 2 && wr >= 2 && te >= 1;
+}
+
+const swapIn = (ids: string[], out: string, inn: string) => ids.map((x) => (x === out ? inn : x));
+
+/** Would sending `give` for `take` leave both lineups legal? */
+export function tradeLegal(s: WarState, team: number, take: string, give: string) {
+  const from = ownerOfPlayer(s, take);
+  if (from === null || from === team || s.eliminated.includes(from)) return false;
+  if (!(s.rosters[team] ?? []).includes(give)) return false;
+  return (
+    lineupLegal(swapIn(s.rosters[team], give, take)) && lineupLegal(swapIn(s.rosters[from], take, give))
+  );
+}
+
+function ownerOfPlayer(s: WarState, id: string) {
+  for (const [t, ids] of Object.entries(s.rosters)) if (ids.includes(id)) return Number(t);
+  return null;
+}
+
+/** Players of a team that could go out in exchange for `take`, worst first. */
+export function legalGives(s: WarState, team: number, take: string) {
+  return (s.rosters[team] ?? [])
+    .filter((give) => tradeLegal(s, team, take, give))
+    .sort((a, b) => moments(pl(a)).m - moments(pl(b)).m);
+}
+
+export interface TradeOption {
+  take: string;
+  give: string;
   from: number;
   value: number;
   why: string;
 }
 
-const anyStealable = (s: WarState, team: number) =>
-  Object.keys(s.rosters)
-    .map(Number)
-    .some((v) => v !== team && stealable(s, v));
-
-/** Can a player be stolen from team v right now? */
-function stealable(s: WarState, v: number) {
-  const n = (s.rosters[v] ?? []).length;
-  return !s.eliminated.includes(v) && n > MIN_ROSTER;
-}
-
 /**
- * Every player a team may steal, best first for that team. Each candidate is
- * scored by what the move does to the stealer's whole position: its own
- * board (holding its regions, beating its neighbours) gets stronger and the
- * victim's gets weaker, weighted the way the AI weighs rivals (leaders and
- * neighbours count more). Only teams still playing can be robbed, and they
- * keep at least MIN_ROSTER, so no roster can balloon past what the live
- * teams can give up.
+ * The deals a team can make, best first for that team. For each player it
+ * could take it sends back its weakest legal player (that costs it least and
+ * helps the other side least), then re-rates the whole board with the deal
+ * done: its own position up, the rivals it fears down. Only deals that gain
+ * points are listed.
  */
-export function stealOptions(s: WarState, team: number, noiseSeed?: number): StealOption[] {
+export function tradeOptions(s: WarState, team: number, noiseSeed?: number): TradeOption[] {
   const owner = ownerMap(s);
   const teams = alive(s);
   const P = paramsOf(s, team);
@@ -430,35 +458,43 @@ export function stealOptions(s: WarState, team: number, noiseSeed?: number): Ste
   const weights = rivalWeights(owner, team, teams, beat, P);
   const base = utility(owner, team, teams, weights, beat, P);
   const r = noiseSeed === undefined ? null : rng(noiseSeed);
+  const myWorst = Math.min(...(s.rosters[team] ?? []).map((id) => moments(pl(id)).m));
   const pool: Array<{ id: string; from: number; m: number }> = [];
-  for (const v of Object.keys(s.rosters).map(Number)) {
-    if (v === team || !stealable(s, v)) continue;
-    for (const id of s.rosters[v]) pool.push({ id, from: v, m: moments(pl(id)).m });
+  for (const v of teams) {
+    if (v === team) continue;
+    for (const id of s.rosters[v] ?? []) {
+      const m = moments(pl(id)).m;
+      if (m > myWorst) pool.push({ id, from: v, m });
+    }
   }
   pool.sort((a, b) => b.m - a.m);
-  const out: StealOption[] = pool.map((c, i) => {
+  const out: TradeOption[] = [];
+  for (const c of pool) {
+    const give = legalGives(s, team, c.id)[0];
+    if (!give) continue;
+    const gm = moments(pl(give)).m;
+    if (c.m <= gm) continue;
     let gain = 0;
-    if (i < 40) {
-      // Re-rate the board with the player moved.
+    if (out.length < 40) {
       const moved = {
         ...s.rosters,
-        [c.from]: s.rosters[c.from].filter((x) => x !== c.id),
-        [team]: [...(s.rosters[team] ?? []), c.id],
+        [c.from]: swapIn(s.rosters[c.from], c.id, give),
+        [team]: swapIn(s.rosters[team], give, c.id),
       };
       gain = utility(owner, team, teams, weights, beatTable(moved), P) - base;
     }
     const noise = r ? Math.exp(P.noise * (r() * 2 - 1)) : 1;
     const w = weights.get(c.from) ?? 0;
-    return {
-      id: c.id,
+    out.push({
+      take: c.id,
+      give,
       from: c.from,
-      // Utility first; the player's points break ties and rank the rest.
-      value: (gain + 0.01 * c.m) * noise,
-      why: `${pl(c.id).name} (${c.m.toFixed(1)}) from ${objName(c.from)}${
-        w >= P.rivalBase + 0.35 ? ', a leader' : bordering(owner, team, c.from) ? ', a neighbour' : ''
+      value: (gain + 0.01 * (c.m - gm)) * noise,
+      why: `${pl(c.id).name} (${c.m.toFixed(1)}) from ${objName(c.from)} for ${pl(give).name} (${gm.toFixed(1)})${
+        w >= P.rivalBase + 0.35 ? ', weakening a leader' : bordering(owner, team, c.from) ? ', weakening a neighbour' : ''
       }`,
-    };
-  });
+    });
+  }
   return out.sort((a, b) => b.value - a.value);
 }
 
@@ -478,10 +514,10 @@ function startTurn(s: WarState): WarState {
   }
   const team = next.order[next.turn];
   const owner = ownerMap(next);
-  const steals = stealsFor(owner, team);
-  next.stealsLeft = steals;
+  const trades = tradesFor(owner, team);
+  next.tradesLeft = trades;
   next.battle = null;
-  next.stage = steals > 0 && anyStealable(next, team) ? 'steal' : 'attack';
+  next.stage = trades > 0 ? 'trade' : 'attack';
   if (next.stage === 'attack' && !attackOptions(next, team).length) {
     next.log = [...next.log, entry(next, team, 'skip', `${warTeamName(team)} has nobody to attack.`)];
     next.stage = 'result';
@@ -502,7 +538,7 @@ export function newWar(seed: number, owner: Map<string, number>, rosters: RiskPl
     order: shuffle(teams, r),
     turn: 0,
     stage: 'attack',
-    stealsLeft: 0,
+    tradesLeft: 0,
     owner: Object.fromEntries(owner),
     rosters: Object.fromEntries(rosters.map((ros, t) => [t, ros.map((p) => p.id)])),
     eliminated: [],
@@ -515,33 +551,49 @@ export function newWar(seed: number, owner: Map<string, number>, rosters: RiskPl
 
 export const onTurn = (s: WarState) => s.order[s.turn];
 
-export function steal(s: WarState, id: string, why?: string): WarState {
+function toAttack(s: WarState): WarState {
   const team = onTurn(s);
-  if (s.stage !== 'steal' || s.stealsLeft <= 0) return s;
-  const from = Number(Object.entries(s.rosters).find(([, ids]) => ids.includes(id))?.[0]);
-  if (Number.isNaN(from) || from === team || !stealable(s, from)) return s;
-  const rosters = {
-    ...s.rosters,
-    [from]: s.rosters[from].filter((x) => x !== id),
-    [team]: [...s.rosters[team], id],
-  };
-  const left = s.stealsLeft - 1;
-  const next: WarState = {
-    ...s,
-    rosters,
-    stealsLeft: left,
-    counter: s.counter + 1,
-    log: [
-      ...s.log,
-      entry(s, team, 'steal', `${warTeamName(team)} ${team === USER_TEAM ? 'steal' : 'steals'} ${pl(id).name} from ${objName(from)}.`, why),
-    ],
-  };
-  if (left > 0 && anyStealable(next, team)) return next;
-  const after = { ...next, stage: 'attack' as const };
+  const after = { ...s, stage: 'attack' as const, tradesLeft: 0 };
   if (!attackOptions(after, team).length) {
     return { ...after, stage: 'result', log: [...after.log, entry(after, team, 'skip', `${warTeamName(team)} has nobody to attack.`)] };
   }
   return after;
+}
+
+/** Take `take` and send `give` back. Both lineups must stay legal. */
+export function trade(s: WarState, take: string, give: string, why?: string): WarState {
+  const team = onTurn(s);
+  if (s.stage !== 'trade' || s.tradesLeft <= 0 || !tradeLegal(s, team, take, give)) return s;
+  const from = ownerOfPlayer(s, take) as number;
+  const rosters = {
+    ...s.rosters,
+    [from]: swapIn(s.rosters[from], take, give),
+    [team]: swapIn(s.rosters[team], give, take),
+  };
+  const left = s.tradesLeft - 1;
+  const next: WarState = {
+    ...s,
+    rosters,
+    tradesLeft: left,
+    counter: s.counter + 1,
+    log: [
+      ...s.log,
+      entry(
+        s,
+        team,
+        'trade',
+        `${warTeamName(team)} ${team === USER_TEAM ? 'take' : 'takes'} ${pl(take).name} from ${objName(from)} for ${pl(give).name.replace(/\.$/, '')}.`,
+        why,
+      ),
+    ],
+  };
+  return left > 0 ? next : toAttack(next);
+}
+
+/** Pass on the rest of this turn's trades. */
+export function skipTrades(s: WarState): WarState {
+  if (s.stage !== 'trade') return s;
+  return toAttack(s);
 }
 
 export function attack(s: WarState, target: string, why?: string): WarState {
@@ -610,12 +662,13 @@ export function endTurn(s: WarState): WarState {
   return startTurn({ ...s, turn: s.turn + 1 });
 }
 
-/** One AI action (a steal, the attack, or ending the turn). */
+/** One AI action (a trade, the attack, or ending the turn). */
 export function aiStep(s: WarState): WarState {
   const team = onTurn(s);
-  if (s.stage === 'steal') {
-    const pick = stealOptions(s, team, (s.seed ^ ((s.counter + 7) * 2654435761)) >>> 0)[0];
-    return pick ? steal(s, pick.id, pick.why) : { ...s, stage: 'attack' };
+  if (s.stage === 'trade') {
+    const pick = tradeOptions(s, team, (s.seed ^ ((s.counter + 7) * 2654435761)) >>> 0)[0];
+    // Pass when no deal improves its position.
+    return pick && pick.value > 0 ? trade(s, pick.take, pick.give, pick.why) : skipTrades(s);
   }
   if (s.stage === 'attack') {
     const pick = aiAttack(s, team);
