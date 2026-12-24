@@ -26,7 +26,7 @@
 
 .risk-page__lede {
   margin: 8px 0 0;
-  max-width: 62ch;
+  max-width: 68ch;
   color: var(--text-muted);
   font-family: var(--font-ui);
   font-size: 14px;
@@ -36,12 +36,22 @@
 .risk-page__filters {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 8px;
 }
 
+.risk-page__hint {
+  color: var(--text-muted);
+  font-family: var(--font-ui);
+  font-size: 12px;
+}
+
 .risk-chip {
-  min-height: 36px;
-  padding: 0 14px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 0 12px;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-pill);
   background: var(--bg-surface-soft);
@@ -57,10 +67,16 @@
   color: var(--text-amber);
 }
 
+.risk-chip__note {
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 500;
+}
+
 /* The map. */
 .risk-map {
   margin: 0;
-  padding: 12px;
+  padding: 8px;
   border: 1px solid var(--border-subtle);
   border-radius: 14px;
   background: var(--bg-surface);
@@ -74,42 +90,75 @@
 
 .risk-map__land {
   fill: var(--bg-inset);
-  stroke: var(--border-subtle);
-  stroke-width: 1.5;
-  stroke-linejoin: round;
 }
 
-.risk-map__loop {
-  fill: color-mix(in srgb, var(--amber) 10%, transparent);
+/* Territories. Region shades are neutral steps of the ink, never a hue. */
+.risk-terr {
+  stroke: var(--bg-surface);
+  stroke-width: 1;
+  stroke-linejoin: round;
+  cursor: pointer;
+  transition: opacity 160ms ease;
+}
+
+.risk-terr--s0 { fill: color-mix(in srgb, var(--text-primary) 7%, var(--bg-inset)); }
+.risk-terr--s1 { fill: color-mix(in srgb, var(--text-primary) 14%, var(--bg-inset)); }
+.risk-terr--s2 { fill: color-mix(in srgb, var(--text-primary) 21%, var(--bg-inset)); }
+.risk-terr--s3 { fill: color-mix(in srgb, var(--text-primary) 28%, var(--bg-inset)); }
+
+.risk-terr--hot {
+  fill: color-mix(in srgb, var(--amber) 28%, var(--bg-inset));
+}
+
+.risk-terr--dim {
+  opacity: 0.45;
+}
+
+.risk-region {
+  fill: none;
+  stroke: var(--text-primary);
+  stroke-width: 2.2;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+
+.risk-region--hot {
+  stroke: var(--amber);
+  stroke-width: 3;
+}
+
+/* Attack lines. */
+.risk-line {
+  pointer-events: none;
+  stroke-linecap: round;
+}
+
+.risk-line--quiet {
+  stroke: var(--text-primary);
+  stroke-opacity: 0.35;
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+}
+
+.risk-line--hot {
   stroke: var(--amber);
   stroke-width: 2;
-  stroke-dasharray: 6 5;
-  stroke-linejoin: round;
 }
 
+/* Teams. */
 .risk-node {
   cursor: pointer;
   transition: opacity 160ms ease;
 }
 
 .risk-node--dim {
-  opacity: 0.22;
+  opacity: 0.25;
 }
 
 .risk-node__disc {
   fill: var(--bg-surface);
-  stroke-width: 2;
-}
-
-/* Conference is told apart by line style, not colour: colour here is reserved
-   for selection. AFC is a solid ring, NFC a dashed one. */
-.risk-node--afc .risk-node__disc {
   stroke: var(--text-muted);
-}
-
-.risk-node--nfc .risk-node__disc {
-  stroke: var(--text-muted);
-  stroke-dasharray: 4 3;
+  stroke-width: 1.5;
 }
 
 .risk-node--focus .risk-node__disc {
@@ -126,12 +175,41 @@
   fill: var(--text-muted);
 }
 
+/* Region names, with a halo so they read over lines and borders. */
+.risk-label {
+  cursor: pointer;
+}
+
+.risk-label text {
+  fill: var(--text-primary);
+  font-family: var(--font-ui);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-anchor: middle;
+  paint-order: stroke;
+  stroke: var(--bg-inset);
+  stroke-width: 3.5px;
+  stroke-linejoin: round;
+}
+
+.risk-label .risk-label__value {
+  fill: var(--text-muted);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.risk-label--hot text {
+  fill: var(--text-amber);
+}
+
 .risk-map__legend {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 16px;
-  margin-top: 8px;
+  margin: 6px 4px 2px;
   color: var(--text-muted);
   font-family: var(--font-ui);
   font-size: 12px;
@@ -140,45 +218,76 @@
 .risk-legend::before {
   content: '';
   display: inline-block;
-  width: 12px;
-  height: 12px;
+  width: 18px;
   margin-right: 6px;
-  border: 2px solid var(--text-muted);
-  border-radius: 50%;
-  vertical-align: -2px;
+  vertical-align: middle;
+  border-top: 2px solid var(--text-primary);
 }
 
-.risk-legend--nfc::before {
-  border-style: dashed;
+.risk-legend--terr::before {
+  border-top: 1px solid var(--text-muted);
 }
 
-.risk-map__hint {
-  margin-left: auto;
+.risk-legend--line::before {
+  border-top: 1px dashed var(--text-primary);
 }
 
-/* Conferences and divisions. */
-.risk-divisions {
-  display: grid;
-  gap: 16px;
+/* Selection detail. */
+.risk-detail {
+  padding: 14px 16px;
+  border: 1px solid var(--amber);
+  border-radius: 14px;
+  background: var(--bg-surface);
 }
 
-.risk-conf__title {
+.risk-detail__title {
+  margin: 0;
+  color: var(--text-primary);
+  font-family: var(--font-ui);
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.risk-detail__sub {
+  margin-left: 8px;
+  color: var(--text-amber);
+  font-size: 13px;
+}
+
+.risk-detail__body {
+  margin: 6px 0 10px;
+  color: var(--text-muted);
+  font-family: var(--font-ui);
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.risk-detail__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+/* Regions. */
+.risk-section__title {
   margin: 0 0 8px;
   color: var(--ink-3);
   font-family: var(--font-ui);
   font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.09em;
+  text-transform: uppercase;
 }
 
-.risk-conf__grid {
+.risk-regions__grid {
   display: grid;
   gap: 12px;
-  grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(250px, 100%), 1fr));
 }
 
 .risk-div {
   display: grid;
+  align-content: start;
   gap: 8px;
   padding: 12px 14px;
   border: 1px solid var(--border-subtle);
@@ -193,19 +302,39 @@
   border-color: var(--amber);
 }
 
+.risk-div__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
 .risk-div__name {
   font-family: var(--font-ui);
-  font-size: 14px;
+  font-size: 15px;
   font-weight: 700;
+}
+
+.risk-div__value {
+  color: var(--text-primary);
+  font-family: var(--font-ui);
+  font-size: 12px;
+  font-weight: 800;
 }
 
 .risk-div[aria-pressed='true'] .risk-div__name {
   color: var(--text-amber);
 }
 
+.risk-div__stats {
+  color: var(--text-muted);
+  font-family: var(--font-ui);
+  font-size: 12px;
+}
+
 .risk-div__teams {
   display: grid;
-  gap: 6px;
+  gap: 5px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -223,13 +352,5 @@
 @media (min-width: 1024px) {
   .risk-page {
     padding: 28px 32px 48px;
-  }
-
-  .risk-divisions {
-    grid-template-columns: 1fr 1fr;
-  }
-
-  .risk-conf__grid {
-    grid-template-columns: 1fr 1fr;
   }
 }
