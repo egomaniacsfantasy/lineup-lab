@@ -259,7 +259,7 @@ export function RiskWar({ war, setWar }: { war: WarState; setWar: (fn: (w: WarSt
             </table>
             {war.eliminated.length ? (
               <p className="risk-page__hint">
-                Out: {war.eliminated.map(name).join(', ')}. Their players have left the game.
+                Out: {war.eliminated.map(name).join(', ')}. Their rosters stay on the board and can still be traded with.
               </p>
             ) : null}
           </section>
@@ -302,7 +302,7 @@ export function RiskWar({ war, setWar }: { war: WarState; setWar: (fn: (w: WarSt
                 </div>
                 <p className="risk-team__week">
                   {out
-                    ? 'Eliminated; these players have left the game.'
+                    ? 'Eliminated; you can still trade with this roster.'
                     : `${terr} ${terr === 1 ? 'territory' : 'territories'}${
                         held.length ? `, holds ${held.map((r) => `${r.name} (trades ${REGION_VALUE.get(r.id)})`).join(', ')}` : ''
                       }`}
@@ -337,10 +337,10 @@ function TradePanel({
   const [pos, setPos] = useState<(typeof POS_FILTERS)[number]>('ALL');
   const [take, setTake] = useState<string | null>(null);
   const best = useMemo(() => tradeOptions(war, USER_TEAM)[0] ?? null, [war]);
-  // Everyone on a team still playing that you could legally trade for.
+  // Everyone you could legally trade for, eliminated teams included.
   const pool = useMemo(() => {
     const out: Array<{ id: string; from: number }> = [];
-    for (const t of alive(war)) {
+    for (const t of Object.keys(war.rosters).map(Number)) {
       if (t === USER_TEAM) continue;
       for (const id of war.rosters[t] ?? []) if (legalGives(war, USER_TEAM, id, t).length) out.push({ id, from: t });
     }
@@ -371,7 +371,7 @@ function TradePanel({
       </div>
       <p className="risk-page__hint">
         You held {heldRegions(owner, USER_TEAM).map((r) => `${r.name} (${REGION_VALUE.get(r.id)})`).join(' and ')} when your
-        turn began. Each trade takes one player from a team still playing and sends one of yours back; both lineups must
+        turn began. Each trade takes one player from any other team (eliminated teams too) and sends one of yours back; both lineups must
         stay legal (QB, 2 RB, 2 WR, TE, FLEX, K, DEF), so a WR can go out for an RB when your FLEX covers it. Pick who to take,
         then who to send.
       </p>

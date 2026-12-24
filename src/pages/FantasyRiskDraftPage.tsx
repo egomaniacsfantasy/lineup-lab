@@ -236,7 +236,7 @@ export function FantasyRiskDraftPage() {
               : phase === 'bidding'
                 ? 'Every open territory goes to the highest simulated score. Split your 9 players across them any way you like; the AIs bid in secret, then the scores come in live. Unbid territories go to another round until all 32 are owned.'
                 : phase === 'war'
-                  ? 'The turn order is drawn once and kept every round. Every roster stays one legal 9-man lineup. At the start of your turn, every region you hold whole gives you its value in trades: take a player from a team still playing and send one of yours back, as long as both lineups stay legal. Then you must attack one bordering enemy territory: your 9 against theirs, one simulated week, and the winner keeps it. No territories left and you are out; last team standing wins.'
+                  ? 'The turn order is drawn once and kept every round. Every roster stays one legal 9-man lineup. At the start of your turn, every region you hold whole gives you its value in trades: take a player from any other team (eliminated teams too) and send one of yours back, as long as both lineups stay legal. Then you must attack one bordering enemy territory: your 9 against theirs, one simulated week, and the winner keeps it. No territories left and you are out; last team standing wins.'
                   : 'Every territory is owned. Here is every team, its territories, and a simulated week.'}
         </p>
       </header>

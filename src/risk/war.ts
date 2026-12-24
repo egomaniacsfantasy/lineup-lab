@@ -7,14 +7,16 @@
  * (RB, WR or TE), K, DEF. A turn is:
  *  1. Trade. Every region you hold COMPLETELY at the start of your turn gives
  *     you its value in trades (Florida 1, Deep South 3, both 4). A trade takes
- *     one player from any team still playing and sends one of yours back, and
+ *     one player from any other team (eliminated teams included) and sends
+ *     one of yours back, and
  *     both lineups must stay legal afterwards. Positions need not match: a
  *     WR for an RB is fine when the FLEX absorbs it. Trades are optional. A
  *     region you complete during your turn pays from your next turn on.
  *  2. Attack. You must attack one enemy territory that borders one of yours.
  *     Your 9 play their 9, one simulated week each (exact tie: random). Win
  *     and the territory is yours; lose and nothing else happens.
- * A team with no territories is eliminated and its players leave the game.
+ * A team with no territories is eliminated; its roster stays on the board
+ * and anyone can still trade with it (it never plays again).
  * The last team standing wins.
  *
  * HOW THE AI PLAYS
@@ -424,7 +426,7 @@ const swapIn = (ids: string[], out: string, inn: string) => ids.map((x) => (x ==
 /** Would sending `give` for `take` leave both lineups legal? */
 export function tradeLegal(s: WarState, team: number, take: string, give: string, known?: number) {
   const from = known ?? ownerOfPlayer(s, take);
-  if (from === null || from === team || s.eliminated.includes(from)) return false;
+  if (from === null || from === team) return false;
   if (!(s.rosters[team] ?? []).includes(give)) return false;
   return (
     lineupLegal(swapIn(s.rosters[team], give, take)) && lineupLegal(swapIn(s.rosters[from], take, give))
@@ -472,7 +474,8 @@ export function tradeOptions(s: WarState, team: number, noiseSeed?: number): Tra
   const r = noiseSeed === undefined ? null : rng(noiseSeed);
   const myWorst = Math.min(...(s.rosters[team] ?? []).map((id) => moments(pl(id)).m));
   const pool: Array<{ id: string; from: number; m: number }> = [];
-  for (const v of teams) {
+  // Any team, including eliminated ones (their rosters stay on the board).
+  for (const v of Object.keys(s.rosters).map(Number)) {
     if (v === team) continue;
     for (const id of s.rosters[v] ?? []) {
       const m = moments(pl(id)).m;
@@ -643,7 +646,7 @@ export function attack(s: WarState, target: string, why?: string): WarState {
   const eliminated = [...s.eliminated];
   const rosters = s.rosters;
   if (attackerWon && !Object.values(owner).includes(opt.defender)) {
-    // Out of the game; its players can no longer be stolen.
+    // Out of the game, but its roster stays on the board for trades.
     eliminated.push(opt.defender);
     log.push(entry({ ...s, log }, opt.defender, 'out', `${warTeamName(opt.defender)} ${opt.defender === USER_TEAM ? 'are' : 'is'} eliminated.`));
   }

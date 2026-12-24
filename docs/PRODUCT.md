@@ -856,8 +856,9 @@ and the connect screen consumes it on read.
   always exactly one legal lineup (QB, 2 RB, 2 WR, TE, FLEX of RB/WR/TE, K,
   DEF), so no team ever has more than 9 players. At the start of a turn,
   each region held whole (checked at that moment; completing one mid-turn
-  pays next turn) gives the team its value in TRADES: take one player from a
-  team still playing and send one of yours back, legal only if both lineups
+  pays next turn) gives the team its value in TRADES: take one player from
+  any other team (eliminated teams included: their rosters stay on the
+  board) and send one of yours back, legal only if both lineups
   stay legal (`lineupLegal` / `tradeLegal`; positions need not match when
   the FLEX absorbs it). Trades are optional ("Done trading"). Steals were
   replaced by trades on 2026-12-24 because growing rosters made battles
@@ -865,7 +866,8 @@ and the connect screen consumes it on read.
   time). Then the team must attack one enemy territory bordering one of its
   own: 9 against 9, one simulated week each (empirical draws), exact tie
   random; win and it changes hands, lose and nothing else happens. No
-  territories left = eliminated (its players leave the game); the last team
+  territories left = eliminated (it never plays again, but its roster stays
+  tradeable); the last team
   standing wins. The AI scores a board per team in trade units (held regions
   times trade value over a few turns, discounted by survival odds against
   bordering enemies; partial regions by share squared; a little per
