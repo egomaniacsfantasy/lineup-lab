@@ -1,0 +1,420 @@
+.risk-draft a {
+  color: var(--text-amber);
+}
+
+.risk-draft__clock {
+  display: grid;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 14px;
+  background: var(--bg-surface);
+}
+
+.risk-draft__order {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.risk-draft__seat {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-pill);
+  color: var(--text-muted);
+  font-family: var(--font-ui);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.risk-draft__seat-n {
+  color: var(--ink-3);
+  font-size: 10px;
+}
+
+.risk-draft__seat--you {
+  color: var(--text-amber);
+}
+
+.risk-draft__seat--clock {
+  border-color: var(--text-primary);
+  color: var(--text-primary);
+}
+
+.risk-draft__seat--you.risk-draft__seat--clock {
+  border-color: var(--amber);
+  color: var(--text-amber);
+}
+
+.risk-draft__status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-primary);
+  font-family: var(--font-ui);
+  font-size: 14px;
+}
+
+.risk-draft__you {
+  color: var(--text-amber);
+  font-weight: 700;
+}
+
+.risk-draft__controls {
+  display: inline-flex;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.risk-draft__grid {
+  display: grid;
+  gap: 16px;
+}
+
+@media (min-width: 1024px) {
+  .risk-draft__grid {
+    grid-template-columns: minmax(0, 1.5fr) minmax(300px, 1fr);
+    align-items: start;
+  }
+
+  .risk-draft__grid--map {
+    grid-template-columns: minmax(0, 2fr) minmax(300px, 1fr);
+  }
+}
+
+.risk-draft__side {
+  display: grid;
+  gap: 12px;
+}
+
+.risk-draft__panel {
+  padding: 12px 14px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 14px;
+  background: var(--bg-surface);
+}
+
+.risk-draft__panel-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.risk-draft__panel-head .risk-section__title {
+  margin: 0;
+}
+
+.risk-draft__filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.risk-draft__suggest {
+  margin: 0 0 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--amber);
+  border-radius: 12px;
+  color: var(--text-primary);
+  font-family: var(--font-ui);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.risk-chip--small {
+  min-height: 28px;
+  padding: 0 10px;
+  font-size: 12px;
+}
+
+.risk-chip:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+/* Available players. */
+.risk-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-family: var(--font-ui);
+  font-size: 13px;
+}
+
+.risk-table th {
+  padding: 6px 6px;
+  border-bottom: 1px solid var(--border-subtle);
+  color: var(--ink-3);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-align: left;
+  text-transform: uppercase;
+}
+
+.risk-table td {
+  padding: 5px 6px;
+  border-bottom: 1px solid color-mix(in srgb, var(--border-subtle) 60%, transparent);
+  color: var(--text-primary);
+}
+
+.risk-table .num {
+  font-family: var(--font-num);
+  text-align: right;
+}
+
+.risk-table__name {
+  font-weight: 600;
+}
+
+.risk-table__team {
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+/* A team card. */
+.risk-team {
+  padding: 12px 14px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 14px;
+  background: var(--bg-surface);
+}
+
+.risk-team--you {
+  border-color: var(--amber);
+}
+
+.risk-team__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.risk-team__name {
+  color: var(--text-primary);
+  font-family: var(--font-ui);
+  font-size: 15px;
+  font-weight: 800;
+}
+
+.risk-team--you .risk-team__name {
+  color: var(--text-amber);
+}
+
+.risk-team__total {
+  color: var(--text-primary);
+  font-family: var(--font-num);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.risk-team__range {
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+.risk-team__week {
+  margin: 0 0 8px;
+  color: var(--text-primary);
+  font-family: var(--font-num);
+  font-size: 14px;
+  font-weight: 800;
+}
+
+.risk-team__slots {
+  display: grid;
+  gap: 3px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.risk-team__slots li {
+  display: grid;
+  grid-template-columns: 44px 1fr auto;
+  gap: 8px;
+  font-family: var(--font-ui);
+  font-size: 13px;
+}
+
+.risk-team__slot {
+  color: var(--ink-3);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.risk-team__player {
+  color: var(--text-primary);
+}
+
+.risk-team__avg {
+  color: var(--text-muted);
+  font-family: var(--font-num);
+}
+
+.risk-team__empty {
+  color: var(--ink-3);
+  font-style: italic;
+}
+
+.risk-team__terr {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.risk-team__terr-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-pill);
+  color: var(--text-primary);
+  font-family: var(--font-ui);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.risk-team__terr-region {
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+.risk-team__held {
+  width: 100%;
+  color: var(--text-primary);
+  font-family: var(--font-ui);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.risk-teams {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr));
+}
+
+.risk-draft__done-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Pick log. */
+.risk-log {
+  display: grid;
+  gap: 8px;
+  max-height: 420px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+  color: var(--text-muted);
+  font-family: var(--font-ui);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.risk-log strong {
+  color: var(--text-primary);
+}
+
+.risk-log__you strong {
+  color: var(--text-amber);
+}
+
+/* Region progress in the territory draft. */
+.risk-progress {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.risk-progress li {
+  display: grid;
+  gap: 4px;
+}
+
+.risk-progress__name {
+  color: var(--text-primary);
+  font-family: var(--font-ui);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.risk-progress__value {
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+.risk-progress__cells {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.risk-progress__cell {
+  min-width: 34px;
+  padding: 2px 6px;
+  border: 1px dashed var(--border-subtle);
+  border-radius: 6px;
+  color: var(--text-muted);
+  font-family: var(--font-num);
+  font-size: 11px;
+  text-align: center;
+}
+
+.risk-progress__cell--taken {
+  border-style: solid;
+  color: var(--text-primary);
+  background: var(--bg-surface-soft);
+}
+
+.risk-progress__cell--you {
+  border: 1px solid var(--amber);
+  color: var(--text-amber);
+}
+
+/* Map additions for the draft. */
+.risk-terr--taken {
+  fill: color-mix(in srgb, var(--text-primary) 30%, var(--bg-inset));
+}
+
+.risk-label--static {
+  pointer-events: none;
+}
+
+.risk-badge rect {
+  fill: var(--bg-surface);
+  stroke: var(--text-primary);
+  stroke-width: 1;
+}
+
+.risk-badge text {
+  fill: var(--text-primary);
+  font-family: var(--font-num);
+  font-size: 9px;
+  font-weight: 800;
+}
+
+.risk-badge--mine rect {
+  stroke: var(--amber);
+}
+
+.risk-badge--mine text {
+  fill: var(--text-amber);
+}

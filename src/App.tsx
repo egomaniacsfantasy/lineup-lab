@@ -26,6 +26,7 @@ import { SeasonPage } from './pages/SeasonPage';
 import { TradePage } from './pages/TradePage';
 import { AdminProjectionsPage } from './pages/AdminProjectionsPage';
 import { FantasyRiskPage } from './pages/FantasyRiskPage';
+import { FantasyRiskDraftPage } from './pages/FantasyRiskDraftPage';
 
 /** League sync is the front door: no connection yet → /connect. */
 function HomeGate() {
@@ -78,6 +79,7 @@ function AppRoutes() {
               <Route path="/projections" element={<Navigate replace to="/rankings?view=sheet" />} />
               <Route path="/admin/projections" element={<AdminProjectionsPage />} />
               <Route path="/risk" element={<FantasyRiskPage />} />
+              <Route path="/risk/draft" element={<FantasyRiskDraftPage />} />
               {/* The demo is a marketing destination, so it answers for
                   everybody. A link that works for a stranger and breaks for
                   the people who already signed up is the worst version of it,
@@ -144,6 +146,7 @@ function PublicRoutes() {
                 {/* Fantasy Risk is signed-in only; this lets the board be
                     reviewed and screenshotted without an account. */}
                 {import.meta.env.DEV ? <Route path="/design/risk" element={<FantasyRiskPage />} /> : null}
+                {import.meta.env.DEV ? <Route path="/design/risk-draft" element={<FantasyRiskDraftPage />} /> : null}
                 {import.meta.env.DEV ? <Route path="/design/board-row/:variant" element={<DesignBoardRowPage />} /> : null}
                 {import.meta.env.DEV ? <Route path="/design/chart/:variant" element={<DesignChartPage />} /> : null}
                 {import.meta.env.DEV ? <Route path="/design/:scene" element={<DesignFixturePage />} /> : null}

@@ -360,3 +360,10 @@
   font-weight: 800;
 }
 
+
+.risk-chip--cta {
+  margin-left: auto;
+  border-color: var(--amber);
+  color: var(--text-amber);
+}
+

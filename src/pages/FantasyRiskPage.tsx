@@ -1,4 +1,5 @@
 ﻿import { useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
   MAP_H,
   MAP_W,
@@ -175,6 +176,9 @@ export function FantasyRiskPage() {
           </button>
         ) : null}
         <span className="risk-page__hint">Tap a team or a region.</span>
+        <Link className="risk-chip risk-chip--cta" to="/risk/draft">
+          Start a draft
+        </Link>
       </div>
 
       <figure className="risk-map">
