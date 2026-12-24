@@ -255,6 +255,15 @@ export function MorePage() {
             </button>
           </div>
         ) : null}
+        <Link className="more-page__card" to="/risk">
+          <div>
+            <h3 className="more-page__card-title">Fantasy Risk</h3>
+            <p className="more-page__card-body">
+              Prototype league format. The board: 32 territories, 8 divisions, 2 conferences.
+            </p>
+          </div>
+          <span className="more-page__card-cta">Open</span>
+        </Link>
         {playerVotesEnabled ? (
           <Link className="more-page__card" to="/rankings?labs=player-votes">
             <div>

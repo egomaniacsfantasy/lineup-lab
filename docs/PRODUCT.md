@@ -792,6 +792,15 @@ and the connect screen consumes it on read.
   on. The multi-move start/sit note drops its reference to the "Set optimal
   lineup" button when the button is not there.
 
+- **Fantasy Risk (prototype, More > Labs, `/risk`).** A Risk-style league
+  format under discussion: the 32 NFL teams are territories, the 8 divisions
+  are continents, the two conferences split the map. Only the board exists so
+  far (`src/pages/FantasyRiskPage.tsx`, data in `src/data/nflTerritories.ts`):
+  a US map with every team logo at its stadium, AFC solid rings and NFC dashed
+  rings, conference chips, and division cards that outline the division in
+  amber on the map. No ownership, borders, drafting or battles yet; the rules
+  are still being written. Dev fixture: `/design/risk`.
+
 - **Looking ahead.** The Hub's hero carries a "Week N >" control, and pressing
   it swaps the main column for that week: the line (optimal-vs-optimal, said out
   loud), the opponent's name, record and projected total, **what the week is

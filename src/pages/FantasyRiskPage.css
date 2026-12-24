@@ -1,0 +1,235 @@
+.risk-page {
+  width: min(100%, 1100px);
+  margin: 0 auto;
+  padding: 20px 16px 120px;
+  display: grid;
+  gap: 16px;
+}
+
+.risk-page__eyebrow {
+  margin: 0 0 6px;
+  color: var(--ink-3);
+  font-family: var(--font-ui);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+}
+
+.risk-page__title {
+  margin: 0;
+  color: var(--text-primary);
+  font-family: var(--font-ui);
+  font-size: 22px;
+  font-weight: 700;
+}
+
+.risk-page__lede {
+  margin: 8px 0 0;
+  max-width: 62ch;
+  color: var(--text-muted);
+  font-family: var(--font-ui);
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.risk-page__filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.risk-chip {
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-pill);
+  background: var(--bg-surface-soft);
+  color: var(--text-primary);
+  font-family: var(--font-ui);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.risk-chip[aria-pressed='true'] {
+  border-color: var(--amber);
+  color: var(--text-amber);
+}
+
+/* The map. */
+.risk-map {
+  margin: 0;
+  padding: 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 14px;
+  background: var(--bg-surface);
+}
+
+.risk-map__svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.risk-map__land {
+  fill: var(--bg-inset);
+  stroke: var(--border-subtle);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+}
+
+.risk-map__loop {
+  fill: color-mix(in srgb, var(--amber) 10%, transparent);
+  stroke: var(--amber);
+  stroke-width: 2;
+  stroke-dasharray: 6 5;
+  stroke-linejoin: round;
+}
+
+.risk-node {
+  cursor: pointer;
+  transition: opacity 160ms ease;
+}
+
+.risk-node--dim {
+  opacity: 0.22;
+}
+
+.risk-node__disc {
+  fill: var(--bg-surface);
+  stroke-width: 2;
+}
+
+/* Conference is told apart by line style, not colour: colour here is reserved
+   for selection. AFC is a solid ring, NFC a dashed one. */
+.risk-node--afc .risk-node__disc {
+  stroke: var(--text-muted);
+}
+
+.risk-node--nfc .risk-node__disc {
+  stroke: var(--text-muted);
+  stroke-dasharray: 4 3;
+}
+
+.risk-node--focus .risk-node__disc {
+  stroke: var(--amber);
+  stroke-width: 3;
+}
+
+.risk-node__leader {
+  stroke: var(--text-muted);
+  stroke-width: 1;
+}
+
+.risk-node__home {
+  fill: var(--text-muted);
+}
+
+.risk-map__legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+  margin-top: 8px;
+  color: var(--text-muted);
+  font-family: var(--font-ui);
+  font-size: 12px;
+}
+
+.risk-legend::before {
+  content: '';
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  margin-right: 6px;
+  border: 2px solid var(--text-muted);
+  border-radius: 50%;
+  vertical-align: -2px;
+}
+
+.risk-legend--nfc::before {
+  border-style: dashed;
+}
+
+.risk-map__hint {
+  margin-left: auto;
+}
+
+/* Conferences and divisions. */
+.risk-divisions {
+  display: grid;
+  gap: 16px;
+}
+
+.risk-conf__title {
+  margin: 0 0 8px;
+  color: var(--ink-3);
+  font-family: var(--font-ui);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+}
+
+.risk-conf__grid {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
+}
+
+.risk-div {
+  display: grid;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 14px;
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+}
+
+.risk-div[aria-pressed='true'] {
+  border-color: var(--amber);
+}
+
+.risk-div__name {
+  font-family: var(--font-ui);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.risk-div[aria-pressed='true'] .risk-div__name {
+  color: var(--text-amber);
+}
+
+.risk-div__teams {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.risk-div__team {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-muted);
+  font-family: var(--font-ui);
+  font-size: 13px;
+}
+
+@media (min-width: 1024px) {
+  .risk-page {
+    padding: 28px 32px 48px;
+  }
+
+  .risk-divisions {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .risk-conf__grid {
+    grid-template-columns: 1fr 1fr;
+  }
+}
