@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { RISK_REGIONS } from '../../data/riskMap';
 import type { RiskPlayer } from '../../data/riskPlayers';
 import { PLAYERS_BY_ID, REGION_OF, REGION_VALUE, USER_TEAM } from '../../risk/engine';
 import {
@@ -321,6 +322,57 @@ export function RiskWar({ war, setWar }: { war: WarState; setWar: (fn: (w: WarSt
               </div>
             );
           })}
+        </div>
+      </section>
+
+      <section aria-label="Regions" className="risk-regions">
+        <h2 className="risk-section__title">Regions and who holds each territory</h2>
+        <div className="risk-regions__grid">
+          {[...RISK_REGIONS]
+            .sort((a, b) => (REGION_VALUE.get(b.id) ?? 1) - (REGION_VALUE.get(a.id) ?? 1) || a.name.localeCompare(b.name))
+            .map((r) => {
+              const owners = r.teams.map((t) => owner.get(t));
+              const whole = owners.every((o) => o !== undefined && o === owners[0]) ? owners[0] : undefined;
+              const counts = new Map<number, number>();
+              for (const o of owners) if (o !== undefined) counts.set(o, (counts.get(o) ?? 0) + 1);
+              return (
+                <div className="risk-div" key={r.id}>
+                  <span className="risk-div__head">
+                    <span className="risk-div__name">{r.name}</span>
+                    <span className="risk-div__value">Moves {REGION_VALUE.get(r.id) ?? 1}</span>
+                  </span>
+                  <span className="risk-div__stats">
+                    {whole !== undefined
+                      ? `${whole === USER_TEAM ? 'You hold' : `${name(whole)} holds`} all ${r.teams.length}`
+                      : `${r.teams.length} territories, split: ${[...counts]
+                          .sort((a, b) => b[1] - a[1])
+                          .map(([o, n]) => `${name(o)} ${n}`)
+                          .join(', ')}`}
+                  </span>
+                  <ul className="risk-div__teams">
+                    {r.teams.map((abbr) => {
+                      const o = owner.get(abbr);
+                      return (
+                        <li className="risk-div__team" key={abbr}>
+                          <img alt="" height={20} loading="lazy" src={logoUrl(abbr)} width={20} />
+                          <span>
+                            {abbr}{' '}
+                            {o !== undefined ? (
+                              <>
+                                <span className="risk-war__swatch" style={{ background: teamColor(o) }} />
+                                {name(o)}
+                              </>
+                            ) : (
+                              'open'
+                            )}
+                          </span>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+              );
+            })}
         </div>
       </section>
     </div>
