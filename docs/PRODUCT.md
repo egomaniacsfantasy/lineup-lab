@@ -852,8 +852,9 @@ and the connect screen consumes it on read.
   turn, each region held whole (checked at that moment; completing one
   mid-turn pays next turn) lets the team steal its value in players (any
   position, rosters grow past 9). Teams still playing keep at least 7
-  players (`MIN_ROSTER`); an eliminated team's players stay on the board and
-  can all be stolen. Then the team must attack one enemy territory bordering
+  players (`MIN_ROSTER`) and only they can be robbed; an eliminated team's
+  players leave the game, so no roster can grow past what the live teams
+  can give up. Then the team must attack one enemy territory bordering
   one of its own: whole roster against whole roster, one simulated week each
   (empirical draws), exact tie random; win and it changes hands, lose and
   nothing else happens. No territories left = eliminated; the last team

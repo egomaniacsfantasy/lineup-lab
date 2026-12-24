@@ -175,7 +175,7 @@ export function RiskWar({ war, setWar }: { war: WarState; setWar: (fn: (w: WarSt
               </div>
               <p className="risk-page__hint">
                 You held {heldRegions(owner, USER_TEAM).map((r) => `${r.name} (${REGION_VALUE.get(r.id)})`).join(' and ')}{' '}
-                when your turn began. Take anyone: teams still playing keep at least {MIN_ROSTER} players, and every player of an eliminated team is up for grabs. Your roster grows.
+                when your turn began. Take anyone from a team still playing (each keeps at least {MIN_ROSTER} players). Your roster grows.
               </p>
               <table className="risk-table">
                 <thead>
@@ -311,7 +311,7 @@ export function RiskWar({ war, setWar }: { war: WarState; setWar: (fn: (w: WarSt
             </table>
             {war.eliminated.length ? (
               <p className="risk-page__hint">
-                Out: {war.eliminated.map(name).join(', ')}. Their players stay on the board for anyone to steal.
+                Out: {war.eliminated.map(name).join(', ')}. Their players have left the game.
               </p>
             ) : null}
           </section>
@@ -354,7 +354,7 @@ export function RiskWar({ war, setWar }: { war: WarState; setWar: (fn: (w: WarSt
                 </div>
                 <p className="risk-team__week">
                   {out
-                    ? 'Eliminated; these players can be stolen.'
+                    ? 'Eliminated; these players have left the game.'
                     : `${terr} ${terr === 1 ? 'territory' : 'territories'}${
                         held.length ? `, holds ${held.map((r) => `${r.name} (steal ${REGION_VALUE.get(r.id)})`).join(', ')}` : ''
                       }`}

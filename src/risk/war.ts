@@ -13,8 +13,8 @@
  *     Your whole roster plays their whole roster, one simulated week each
  *     (exact tie: random). Win and the territory is yours; lose and nothing
  *     else happens.
- * A team with no territories is eliminated; its players stay on the board and
- * anyone can steal them (all of them). The last team standing wins.
+ * A team with no territories is eliminated and its players leave the game
+ * (nobody can steal them). The last team standing wins.
  *
  * HOW THE AI PLAYS
  * It scores a board for each team in steal units (one steal = one player a
@@ -410,7 +410,7 @@ const anyStealable = (s: WarState, team: number) =>
 /** Can a player be stolen from team v right now? */
 function stealable(s: WarState, v: number) {
   const n = (s.rosters[v] ?? []).length;
-  return s.eliminated.includes(v) ? n > 0 : n > MIN_ROSTER;
+  return !s.eliminated.includes(v) && n > MIN_ROSTER;
 }
 
 /**
@@ -418,8 +418,9 @@ function stealable(s: WarState, v: number) {
  * scored by what the move does to the stealer's whole position: its own
  * board (holding its regions, beating its neighbours) gets stronger and the
  * victim's gets weaker, weighted the way the AI weighs rivals (leaders and
- * neighbours count more). Players of eliminated teams stay in the game and
- * can be stolen; teams still playing keep at least MIN_ROSTER.
+ * neighbours count more). Only teams still playing can be robbed, and they
+ * keep at least MIN_ROSTER, so no roster can balloon past what the live
+ * teams can give up.
  */
 export function stealOptions(s: WarState, team: number, noiseSeed?: number): StealOption[] {
   const owner = ownerMap(s);
@@ -448,14 +449,13 @@ export function stealOptions(s: WarState, team: number, noiseSeed?: number): Ste
     }
     const noise = r ? Math.exp(P.noise * (r() * 2 - 1)) : 1;
     const w = weights.get(c.from) ?? 0;
-    const out = s.eliminated.includes(c.from);
     return {
       id: c.id,
       from: c.from,
       // Utility first; the player's points break ties and rank the rest.
       value: (gain + 0.01 * c.m) * noise,
       why: `${pl(c.id).name} (${c.m.toFixed(1)}) from ${objName(c.from)}${
-        out ? ', out of the game' : w >= P.rivalBase + 0.35 ? ', a leader' : bordering(owner, team, c.from) ? ', a neighbour' : ''
+        w >= P.rivalBase + 0.35 ? ', a leader' : bordering(owner, team, c.from) ? ', a neighbour' : ''
       }`,
     };
   });
@@ -572,7 +572,7 @@ export function attack(s: WarState, target: string, why?: string): WarState {
   const eliminated = [...s.eliminated];
   const rosters = s.rosters;
   if (attackerWon && !Object.values(owner).includes(opt.defender)) {
-    // Out of the game, but its players stay on the board to be stolen.
+    // Out of the game; its players can no longer be stolen.
     eliminated.push(opt.defender);
     log.push(entry({ ...s, log }, opt.defender, 'out', `${warTeamName(opt.defender)} ${opt.defender === USER_TEAM ? 'are' : 'is'} eliminated.`));
   }

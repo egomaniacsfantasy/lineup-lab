@@ -229,7 +229,7 @@ export function FantasyRiskDraftPage() {
               : phase === 'bidding'
                 ? 'Every open territory goes to the highest simulated score. Split your 9 players across them any way you like; the AIs bid in secret, then the scores come in live. Unbid territories go to another round until all 32 are owned.'
                 : phase === 'war'
-                  ? 'The turn order is drawn once and kept every round. At the start of your turn, every region you hold whole lets you steal its value in players from anyone (teams still playing keep at least 7; eliminated teams can be stripped). Then you must attack one bordering enemy territory: your whole roster against theirs, one simulated week, and the winner keeps it. No territories left and you are out; last team standing wins.'
+                  ? 'The turn order is drawn once and kept every round. At the start of your turn, every region you hold whole lets you steal its value in players from anyone (only from teams still playing, and each keeps at least 7). Then you must attack one bordering enemy territory: your whole roster against theirs, one simulated week, and the winner keeps it. No territories left and you are out, and your players leave the game; last team standing wins.'
                   : 'Every territory is owned. Here is every team, its territories, and a simulated week.'}
         </p>
       </header>
