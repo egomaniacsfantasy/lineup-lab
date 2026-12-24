@@ -1,11 +1,12 @@
-﻿/**
+/**
  * Fantasy Risk: the drafts and the AI drafters.
  *
  * HOW THE GAME VALUES A TEAM
  * A team is 9 starters: QB, RB, RB, WR, WR, TE, FLEX (RB/WR/TE), K, DEF. Every
  * player is worth his average PPR score per game this season, so a team's
  * strength is the sum of its 9 averages. A week is simulated by drawing each
- * player's score from Normal(average, positional SD) and summing.
+ * player's score from this season's real weekly distribution at his position,
+ * scaled to his average (see drawScore), and summing.
  *
  * HOW THE AI DRAFTS PLAYERS
  * The goal is the highest expected total across all 9 slots, not the best
@@ -36,7 +37,7 @@
  * candidate that leaves it the best map.
  */
 import { BORDERS, RISK_REGIONS } from '../data/riskMap';
-import { POSITION_SD, RISK_PLAYERS, type RiskPlayer, type RiskPos } from '../data/riskPlayers';
+import { POSITION_DIST, RISK_PLAYERS, type RiskPlayer, type RiskPos } from '../data/riskPlayers';
 
 export const TEAM_COUNT = 12;
 export const USER_TEAM = 0;
@@ -123,19 +124,43 @@ export function teamExpected(roster: RiskPlayer[]) {
   return roster.reduce((s, p) => s + p.avg, 0);
 }
 
-/** One simulated week: each player draws Normal(avg, positional SD). */
-export function simulateWeek(roster: RiskPlayer[], r: () => number) {
-  return roster.reduce((s, p) => {
-    const draw = p.avg + POSITION_SD[p.pos] * gaussian(r);
-    return s + (p.pos === 'DEF' ? draw : Math.max(0, draw));
-  }, 0);
+/**
+ * A player's weekly spread. It grows with his average (fitted per position on
+ * this season's real weeks), so a 25-point receiver swings far more than a
+ * 5-point one.
+ */
+export function playerSd(p: RiskPlayer) {
+  const d = POSITION_DIST[p.pos];
+  return Math.max(1, d.a + d.b * p.avg);
 }
 
-/** Expected total and an 80% range for one week. */
+/**
+ * One simulated score for one player: his average plus his spread times a
+ * shape drawn from the real distribution of this season's weeks at his
+ * position. That keeps the right skew (the occasional 40-point week) that a
+ * normal curve misses, and never goes below what the position can score.
+ */
+export function drawScore(p: RiskPlayer, r: () => number) {
+  const d = POSITION_DIST[p.pos];
+  const x = r() * (d.q.length - 1);
+  const i = Math.floor(x);
+  const z = d.q[i] + (d.q[Math.min(i + 1, d.q.length - 1)] - d.q[i]) * (x - i);
+  return Math.max(d.floor, p.avg + playerSd(p) * z);
+}
+
+/** One simulated week for a whole lineup. */
+export function simulateWeek(roster: RiskPlayer[], r: () => number) {
+  return roster.reduce((s, p) => s + drawScore(p, r), 0);
+}
+
+/** Expected total and an 80% range for one week (from 4,000 simulated weeks). */
 export function teamRange(roster: RiskPlayer[]) {
   const mean = teamExpected(roster);
-  const sd = Math.sqrt(roster.reduce((s, p) => s + POSITION_SD[p.pos] ** 2, 0));
-  return { mean, sd, low: mean - 1.2816 * sd, high: mean + 1.2816 * sd };
+  const sd = Math.sqrt(roster.reduce((s, p) => s + playerSd(p) ** 2, 0));
+  if (!roster.length) return { mean, sd, low: 0, high: 0 };
+  const r = rng(roster.reduce((h, p) => h + p.id.length * 131 + Math.round(p.avg * 100), 7));
+  const weeks = Array.from({ length: 4000 }, () => simulateWeek(roster, r)).sort((a, b) => a - b);
+  return { mean, sd, low: weeks[400], high: weeks[3599] };
 }
 
 /* ---------------------------------------------------- replacement level -- */

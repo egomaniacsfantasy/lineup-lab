@@ -1,7 +1,9 @@
-﻿import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { RiskBidding } from '../components/risk/RiskBidding';
+import { biddingDone, ownersAfter, type BiddingState } from '../risk/bidding';
 import { RiskBoardMap } from '../components/risk/RiskBoardMap';
-import { RISK_PLAYERS, RISK_SEASON, POSITION_SD, type RiskPlayer, type RiskPos } from '../data/riskPlayers';
+import { RISK_PLAYERS, RISK_SEASON, type RiskPlayer, type RiskPos } from '../data/riskPlayers';
 import { RISK_REGIONS } from '../data/riskMap';
 import {
   REGION_OF,
@@ -41,7 +43,10 @@ import './FantasyRiskDraftPage.css';
  *    in a random order. A player is worth his average PPR this season.
  * 2. A second snake draft, in a new random order, of 2 territories each.
  *    24 of the 32 are taken; 8 stay neutral.
- * 3. The result: every team's lineup, territories and regions.
+ * 3. Bidding for the open territories: every manager secretly sends his 9
+ *    players to open territories, each player scores a simulated week, and
+ *    the highest total takes each one. Unbid territories go to another round.
+ * 4. The result: every team's lineup, territories and regions.
  *
  * The whole draft lives in this browser (localStorage) so a refresh keeps it.
  */
@@ -53,11 +58,13 @@ interface Saved {
   seed: number;
   players: PlayerDraftState;
   territories: TerritoryDraftState | null;
+  bidding?: BiddingState;
 }
 
 const teamName = (t: number) => (t === USER_TEAM ? 'You' : `AI ${t}`);
 const logoUrl = (abbr: string) => apiUrl(`/api/img/logo/${abbr.toLowerCase()}`);
 const fmt = (n: number) => n.toFixed(1);
+const NO_BIDS: BiddingState = { rounds: [], revealed: 0 };
 const POS_FILTERS: Array<RiskPos | 'ALL'> = ['ALL', 'QB', 'RB', 'WR', 'TE', 'K', 'DEF'];
 
 function fresh(): Saved {
@@ -86,11 +93,15 @@ export function FantasyRiskDraftPage() {
   }, [saved]);
 
   const { players: pd, territories: td } = saved;
-  const phase: 'players' | 'territories' | 'done' = !draftDone(pd)
+  const bidding: BiddingState = saved.bidding ?? NO_BIDS;
+  const draftOwner = useMemo(() => new Map((td?.picks ?? []).map((p) => [p.abbr, p.team])), [td]);
+  const phase: 'players' | 'territories' | 'bidding' | 'done' = !draftDone(pd)
     ? 'players'
     : !td || !territoryDone(td)
       ? 'territories'
-      : 'done';
+      : !biddingDone(draftOwner, bidding)
+        ? 'bidding'
+        : 'done';
 
   // Start the territory draft as soon as the player draft ends.
   useEffect(() => {
@@ -141,7 +152,7 @@ export function FantasyRiskDraftPage() {
   const teams = useMemo(() => rosters(pd), [pd]);
   const taken = useMemo(() => new Set(pd.picks.map((p) => p.id)), [pd]);
   const userOpen = useMemo(() => openPositions(teams[USER_TEAM]), [teams]);
-  const owner = useMemo(() => new Map((td?.picks ?? []).map((p) => [p.abbr, p.team])), [td]);
+  const owner = useMemo(() => ownersAfter(draftOwner, bidding), [draftOwner, bidding]);
 
   const draftPlayer = (id: string) =>
     setSaved((s) => {
@@ -194,18 +205,26 @@ export function FantasyRiskDraftPage() {
           <Link to="/risk">Fantasy Risk</Link> · Draft
         </p>
         <h1 className="risk-page__title">
-          {phase === 'players' ? 'Player draft' : phase === 'territories' ? 'Territory draft' : 'Draft complete'}
+          {phase === 'players'
+            ? 'Player draft'
+            : phase === 'territories'
+              ? 'Territory draft'
+              : phase === 'bidding'
+                ? 'Bidding for territories'
+                : 'Board complete'}
         </h1>
         <p className="risk-page__lede">
           You and 11 AI managers. {phase === 'players'
             ? `Snake draft of 9 starters each: QB, 2 RB, 2 WR, TE, FLEX, K, DEF. A player is worth his average PPR in ${RISK_SEASON.season} (${RISK_SEASON.minGames}+ games, through week ${RISK_SEASON.throughWeek}).`
             : phase === 'territories'
-              ? 'New random order, snake draft of 2 territories each. 24 of the 32 are taken and 8 stay neutral. Tap a territory on the map when you are on the clock.'
-              : 'Both drafts are done. Here is every team, its territories, and a simulated week.'}
+              ? 'New random order, snake draft of 2 territories each. 24 of the 32 are taken; the other 8 go up for bidding next. Tap a territory on the map when you are on the clock.'
+              : phase === 'bidding'
+                ? 'Every open territory goes to the highest simulated score. Split your 9 players across them any way you like; the AIs bid in secret, then the scores come in live. Unbid territories go to another round until all 32 are owned.'
+                : 'Every territory is owned. Here is every team, its territories, and a simulated week.'}
         </p>
       </header>
 
-      {phase !== 'done' ? (
+      {phase === 'players' || phase === 'territories' ? (
         <section className="risk-draft__clock">
           <div className="risk-draft__order" aria-label="Draft order">
             {order.map((t, i) => (
@@ -369,6 +388,23 @@ export function FantasyRiskDraftPage() {
         </div>
       ) : null}
 
+      {phase === 'bidding' ? (
+        <>
+          <div className="risk-draft__done-actions">
+            <button className="risk-chip" onClick={restart} type="button">
+              New draft
+            </button>
+          </div>
+          <RiskBidding
+            bidding={bidding}
+            draftOwner={draftOwner}
+            rosters={teams}
+            seed={saved.seed}
+            setBidding={(next) => setSaved((s) => ({ ...s, bidding: next }))}
+          />
+        </>
+      ) : null}
+
       {phase === 'done' && td ? (
         <>
           <section className="risk-draft__done-actions">
@@ -386,11 +422,8 @@ export function FantasyRiskDraftPage() {
               New draft
             </button>
             <span className="risk-page__hint">
-              A week draws every player from Normal(his average, his position's SD):{' '}
-              {Object.entries(POSITION_SD)
-                .map(([p, sd]) => `${p} ${sd}`)
-                .join(', ')}
-              .
+              A week draws every player from this season's real weekly scores at his position, scaled to his
+              average: better players swing more, and RB, WR and TE booms run longer than busts.
             </span>
           </section>
           <figure className="risk-map">

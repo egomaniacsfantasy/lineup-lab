@@ -811,18 +811,39 @@ and the connect screen consumes it on read.
   `og.risk.draft.v1`), engine in `src/risk/engine.ts`. A random-order snake
   draft of 9 starters each (QB, 2 RB, 2 WR, TE, FLEX, K, DEF); a player is
   worth his 2026 average PPR (5+ games), exported by
-  `NFL/export_risk_players.py` into `src/data/riskPlayers.ts` with a
-  positional SD (pooled within-player) as the margin of error. The AI picks
+  `NFL/export_risk_players.py` into `src/data/riskPlayers.ts` with each
+  position's real weekly score distribution as the margin of error: a
+  player's SD grows with his average (fitted per position, sd = a + b x avg),
+  and a draw is his average plus his SD times a standardized residual taken
+  from that position's empirical quantiles (so RB/WR/TE keep their right
+  skew and DEF can go negative), floored at the position's minimum. The AI picks
   by look-ahead: for the best two players at each open position it plays the
   rest of the draft out (every team greedy on value over replacement) and
   keeps the pick that leaves it the highest 9-man total; each AI has a small
   seeded taste noise. Then a new random-order snake draft of 2 territories
-  each (24 taken, 8 neutral); the AI plays that out too, valuing stacking in
-  a region (share squared times steal value, halved if contested),
+  each (24 taken, 8 left open); the AI plays that out too, valuing stacking
+  in a region (share squared times steal value, halved if contested),
   contiguity, exposure and blocking. Every AI pick carries its reason, and
-  the AI suggests a pick for you. The result shows each lineup, expected
-  total with an 80% range, territories and regions held, and a simulated
-  week (Normal(average, positional SD) per player). No battles yet.
+  the AI suggests a pick for you.
+
+  Then the open territories are bid for (`src/risk/bidding.ts`, UI in
+  `src/components/risk/RiskBidding.tsx`): every manager secretly sends each
+  of his 9 players to one open territory (any split), every bid player draws
+  one simulated week, and the highest total on each territory wins it (exact
+  tie: random). A team can win several; territories nobody bid on go to
+  another round with full teams until all 32 are owned. The AI treats it as
+  a Colonel Blotto game: a worth matrix (own map gain, harm to rivals,
+  denying the team that wants it most, a base value), fictitious play to
+  predict everyone's bids (3 rounds of best replies, you modelled the same
+  way), then its own best reply by hill-climbing single-player moves from
+  several starting splits, with a per-round random tilt on worth so it
+  cannot be read. Win chances in planning use a normal approximation; the
+  real reveal uses the empirical draws. You get an AI suggested split and a
+  live win chance per territory against the predicted (not real) field. The
+  reveal is live: players score one at a time, weakest first, with running
+  totals per bidder and the winner called per territory (Skip to the end).
+  The result shows each lineup, expected total with an 80% range,
+  territories and regions held, and a simulated week. No battles yet.
 
 - **Looking ahead.** The Hub's hero carries a "Week N >" control, and pressing
   it swaps the main column for that week: the line (optimal-vs-optimal, said out

@@ -1,3 +1,196 @@
+/* Bidding ------------------------------------------------------------- */
+
+.risk-bid__main {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+.risk-bid__terrs,
+.risk-bid__reveal {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  margin-top: 10px;
+}
+
+.risk-bid__reveal {
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+}
+
+.risk-bid__terr,
+.risk-bid__card {
+  display: grid;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 12px;
+  background: var(--bg-inset);
+  font-family: var(--font-ui);
+  font-size: 12px;
+}
+
+.risk-bid__terr--mine,
+.risk-bid__card--yours {
+  border-color: var(--amber);
+}
+
+.risk-bid__card--live {
+  border-color: var(--text-primary);
+}
+
+.risk-bid__terr-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.risk-bid__abbr {
+  color: var(--text-primary);
+  font-weight: 700;
+}
+
+.risk-bid__region {
+  color: var(--text-muted);
+}
+
+.risk-bid__result {
+  margin-left: auto;
+  color: var(--text-primary);
+  font-weight: 700;
+}
+
+.risk-bid__card--yours .risk-bid__result {
+  color: var(--text-amber);
+}
+
+.risk-bid__terr-stats {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--text-muted);
+}
+
+.risk-bid__chance {
+  color: var(--text-primary);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.risk-bid__players {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.risk-bid__players li {
+  display: grid;
+  grid-template-columns: 44px minmax(140px, 1fr);
+  align-items: center;
+  gap: 4px 8px;
+  font-family: var(--font-ui);
+  font-size: 13px;
+}
+
+.risk-bid__pname {
+  color: var(--text-primary);
+}
+
+.risk-bid__choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  grid-column: 1 / -1;
+}
+
+@media (min-width: 720px) {
+  .risk-bid__players li {
+    grid-template-columns: 44px 200px minmax(0, 1fr);
+  }
+
+  .risk-bid__choices {
+    grid-column: auto;
+  }
+}
+
+.risk-bid__lock {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 12px;
+  color: var(--text-muted);
+  font-family: var(--font-ui);
+  font-size: 13px;
+}
+
+.risk-bid__rows {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.risk-bid__rows li {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) 44px;
+  align-items: center;
+  gap: 2px 8px;
+  color: var(--text-muted);
+}
+
+.risk-bid__team {
+  font-weight: 600;
+}
+
+.risk-bid__bar {
+  height: 8px;
+  border-radius: 4px;
+  background: var(--bg-surface);
+  overflow: hidden;
+}
+
+.risk-bid__bar span {
+  display: block;
+  height: 100%;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--text-primary) 35%, transparent);
+  transition: width 140ms ease-out;
+}
+
+.risk-bid__row--you .risk-bid__team,
+.risk-bid__row--you .risk-bid__total {
+  color: var(--text-amber);
+}
+
+.risk-bid__row--you .risk-bid__bar span {
+  background: var(--amber);
+}
+
+.risk-bid__row--won .risk-bid__team,
+.risk-bid__row--won .risk-bid__total {
+  font-weight: 800;
+}
+
+.risk-bid__row--won:not(.risk-bid__row--you) .risk-bid__team,
+.risk-bid__row--won:not(.risk-bid__row--you) .risk-bid__total {
+  color: var(--text-primary);
+}
+
+.risk-bid__total {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.risk-bid__who {
+  grid-column: 2 / -1;
+  color: var(--ink-3);
+  font-size: 11px;
+}
+
 .risk-draft a {
   color: var(--text-amber);
 }
