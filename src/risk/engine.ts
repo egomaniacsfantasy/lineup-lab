@@ -442,7 +442,7 @@ export function aiTerritoryPick(state: TerritoryDraftState, team: number) {
   const mineInRegion = region?.teams.filter((x) => owner.get(x) === team).length ?? 0;
   const reasons: string[] = [];
   if (mineInRegion) reasons.push(`stacks with my ${mineInRegion} in ${region?.name}`);
-  else reasons.push(`opens ${region?.name} (trades ${REGION_VALUE.get(region?.id ?? '')})`);
+  else reasons.push(`opens ${region?.name} (moves ${REGION_VALUE.get(region?.id ?? '')})`);
   if (best.rivalsHurt > 0.05) reasons.push('blocks a rival who started on that region');
   if (neighboursOf(best.t).some((n) => owner.get(n) === team)) reasons.push('borders my other territory');
   return { abbr: best.t, why: `${best.t}: ${reasons.join('; ')}.` };

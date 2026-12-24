@@ -52,7 +52,7 @@ interface RegionStats {
   attackers: string[];
   /** How hard the region is to hold: territories + front line + attack routes in. */
   score: number;
-  /** Trades a turn while you hold the whole region. */
+  /** Moves a turn while you hold the whole region. */
   value: number;
 }
 
@@ -157,7 +157,7 @@ export function FantasyRiskPage() {
         <p className="risk-page__lede">
           Each NFL team owns the land closer to its stadium than to any other. Teams whose land
           touches can attack each other. The board is split into 9 regions by US geography: hold
-          a whole region and you get trades every turn (take a player from another team, send one of yours back). A region's score is its territories plus its front-line territories plus its attack routes in: up to 11 is worth 1 trade, 12 to 18 is worth 2, 19 and up is worth 3.
+          a whole region and you get moves every turn: a steal while you have fewer than 10 players, a trade (take a player, send one back) once you have 10. A region's score is its territories plus its front-line territories plus its attack routes in: up to 11 is worth 1 move, 12 to 18 is worth 2, 19 and up is worth 3.
         </p>
       </header>
 
@@ -285,7 +285,7 @@ export function FantasyRiskPage() {
                 {r.name.toUpperCase()}
               </text>
               <text className="risk-label__value" x={r.label[0]} y={r.label[1] + 9}>
-                {`Trades ${STATS.get(r.id)?.value ?? 0}`}
+                {`Moves ${STATS.get(r.id)?.value ?? 0}`}
               </text>
             </g>
           ))}
@@ -314,7 +314,7 @@ export function FantasyRiskPage() {
               >
                 <span className="risk-div__head">
                   <span className="risk-div__name">{r.name}</span>
-                  <span className="risk-div__value">Trades {s?.value}</span>
+                  <span className="risk-div__value">Moves {s?.value}</span>
                 </span>
                 <span className="risk-div__stats">
                   {r.teams.length} territories + {s?.frontline.length} on the front line +{' '}
@@ -378,7 +378,7 @@ function Detail({
         <h2 className="risk-detail__title">
           {selRegion.name}{' '}
           <span className="risk-detail__sub">
-            Trades {STATS.get(selRegion.id)?.value} · score {STATS.get(selRegion.id)?.score}
+            Moves {STATS.get(selRegion.id)?.value} · score {STATS.get(selRegion.id)?.score}
           </span>
         </h2>
         <p className="risk-detail__body">

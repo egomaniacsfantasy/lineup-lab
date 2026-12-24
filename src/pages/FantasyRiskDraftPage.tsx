@@ -236,7 +236,7 @@ export function FantasyRiskDraftPage() {
               : phase === 'bidding'
                 ? 'Every open territory goes to the highest simulated score. Split your 9 players across them any way you like; the AIs bid in secret, then the scores come in live. Unbid territories go to another round until all 32 are owned.'
                 : phase === 'war'
-                  ? 'The turn order is drawn once and kept every round. Every roster stays one legal 9-man lineup. At the start of your turn, every region you hold whole gives you its value in trades: take a player from any other team (eliminated teams too) and send one of yours back, as long as both lineups stay legal. Then you must attack one bordering enemy territory: your 9 against theirs, one simulated week, and the winner keeps it. No territories left and you are out; last team standing wins.'
+                  ? 'The turn order is drawn once and kept every round. Rosters run from 8 to 10 (everyone starts at 9; every player past 8 is a FLEX). At the start of your turn, every region you hold whole gives you its value in moves. Under 10, a move is a steal: take an RB, WR or TE from a team still playing that has more than 8. At 10, a move is a trade: take a player from any other team (eliminated teams too) and send one of yours back, as long as both lineups stay legal. Then you must attack one bordering enemy territory: your whole roster against theirs, one simulated week, and the winner keeps it. No territories left and you are out; last team standing wins.'
                   : 'Every territory is owned. Here is every team, its territories, and a simulated week.'}
         </p>
       </header>
@@ -555,7 +555,7 @@ function TeamCard({
           ))}
           {held.length ? (
             <span className="risk-team__held">
-              Holds {held.map((r) => `${r.name} (trades ${REGION_VALUE.get(r.id)})`).join(', ')}
+              Holds {held.map((r) => `${r.name} (moves ${REGION_VALUE.get(r.id)})`).join(', ')}
             </span>
           ) : null}
         </div>
@@ -574,7 +574,7 @@ function RegionProgress({ owner }: { owner: Map<string, number> }) {
           return (
             <li key={r.id}>
               <span className="risk-progress__name">
-                {r.name} <span className="risk-progress__value">trades {REGION_VALUE.get(r.id)}</span>
+                {r.name} <span className="risk-progress__value">moves {REGION_VALUE.get(r.id)}</span>
               </span>
               <span className="risk-progress__cells">
                 {r.teams.map((t, i) => {

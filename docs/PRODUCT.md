@@ -853,35 +853,44 @@ and the connect screen consumes it on read.
   **War (`src/risk/war.ts`, UI `src/components/risk/RiskWar.tsx`).** "Start
   the war" from the finished board. Sequential prototype: the turn order is
   drawn once when the war starts and kept every round. Every roster is
-  always exactly one legal lineup (QB, 2 RB, 2 WR, TE, FLEX of RB/WR/TE, K,
-  DEF), so no team ever has more than 9 players. At the start of a turn,
-  each region held whole (checked at that moment; completing one mid-turn
-  pays next turn) gives the team its value in TRADES: take one player from
-  any other team (eliminated teams included: their rosters stay on the
-  board) and send one of yours back, legal only if both lineups
-  stay legal (`lineupLegal` / `tradeLegal`; positions need not match when
-  the FLEX absorbs it). Trades are optional ("Done trading"). Steals were
-  replaced by trades on 2026-12-24 because growing rosters made battles
-  near-certain (a 10-man team beat a team robbed to 7 about 97 to 99% of the
-  time). Then the team must attack one enemy territory bordering one of its
-  own: 9 against 9, one simulated week each (empirical draws), exact tie
-  random; win and it changes hands, lose and nothing else happens. No
-  territories left = eliminated (it never plays again, but its roster stays
-  tradeable); the last team
-  standing wins. The AI scores a board per team in trade units (held regions
-  times trade value over a few turns, discounted by survival odds against
-  bordering enemies; partial regions by share squared; a little per
-  territory; pressure on bordering enemy land; elimination very negative)
-  and maximizes its own value minus a weighted sum of rivals' (more weight
-  on leaders and neighbours). Attacks: chance to win (normal approximation on
-  exact per-player moments) times the change in that utility, small noise.
-  Trades: for each player it could take it sends back its weakest legal
-  player, re-rates the board with the deal done, takes the best deal and
-  passes when none helps. Weights live in `AiParams` / `DEFAULT_AI` and are
-  tuned by self-play: `npx tsx scripts/risk/tune_war_ai.ts [generations]
-  [games]` (16 weight sets per generation in all-AI wars, best 6 survive and
-  mutate, then the winner plays the default head to head). Your turn shows
-  the trade market (take, then pick who to send from the legal options, or
+  always one legal lineup of 8 to 10 players (QB, 2 RB, 2 WR, TE, K, DEF,
+  plus a FLEX of RB/WR/TE for each player past 8; everyone starts at 9). At
+  the start of a turn, each region held whole (checked at that moment;
+  completing one mid-turn pays next turn) gives the team its value in MOVES.
+  Under 10 players a move is a STEAL: take an RB, WR or TE from a team still
+  playing that has more than 8 (`stealLegal`: it keeps its core lineup, so
+  nobody ever fields a hole). At 10, or when nobody can be stolen from, a
+  move is a TRADE: take one player from any other team (eliminated teams
+  included: their rosters stay on the board) and send one of yours back,
+  legal only if both lineups stay legal (`lineupLegal` / `tradeLegal`;
+  positions need not match when a FLEX absorbs it). Moves are optional
+  ("Done"). History (2026-12-24): unlimited steals made rosters balloon and
+  battles near-certain; trades only (rosters fixed at 9) dragged; the user
+  settled on steal up to 10, floor 8, then trade (a 10 attacking an 8 wins
+  about 92% in AI play). Then the team must attack one enemy territory
+  bordering one of its own: whole roster against whole roster, one simulated
+  week each (empirical draws), exact tie random; win and it changes hands,
+  lose and nothing else happens. No territories left = eliminated (it never
+  plays again; its roster stays tradeable but can't be stolen from); the
+  last team standing wins. One attack a turn sets a floor of about 28 to 30
+  rounds (the winner must take the other ~29 territories one at a time);
+  with the current AI the median war is 32 rounds (90% done by 40). The AI
+  scores a board per team in move units (held regions times move value over
+  a few turns, discounted by survival odds against bordering enemies;
+  partial regions by share squared; a little per territory; pressure on
+  bordering enemy land; elimination very negative) and maximizes its own
+  value minus a weighted sum of rivals' (more weight on leaders and
+  neighbours). Attacks: chance to win (normal approximation on exact
+  per-player moments) times the change in that utility, small noise. Moves:
+  for each player it could steal (or take in a trade, sending back its
+  weakest legal player) it re-rates the board with the move done, takes the
+  best and passes when none helps. Weights live in `AiParams` /
+  `DEFAULT_AI` and are tuned by self-play: `npx tsx
+  scripts/risk/tune_war_ai.ts [generations] [games] [h2h]` (parallel
+  workers; 16 weight sets per generation in all-AI wars ranked by win rate,
+  best 6 survive and mutate, then the winner plays the default head to
+  head; adopt only when that clears 50%). Your turn shows
+  the steal list (one tap) or the trade market (take, then pick who to send from the legal options, or
   the AI's pick), every attack with its chance, both expected totals and
   SDs, region notes, the AI's pick and attack lines; battles you are in play
   live; every team's lineup is listed below the board. AI turns play
