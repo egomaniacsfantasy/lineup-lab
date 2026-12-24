@@ -5,8 +5,6 @@ export interface RiskRegion {
   id: string;
   name: string;
   teams: string[];
-  /** Players you steal while you hold every territory in the region. */
-  value: number;
   /** Where the region's name sits on the board. */
   label: [number, number];
   /** Outline of the whole region, in board units. */
@@ -62,7 +60,6 @@ export const RISK_REGIONS: RiskRegion[] = [
       "LAR",
       "LAC"
     ],
-    "value": 1,
     "label": [
       130.0,
       174.0
@@ -77,7 +74,6 @@ export const RISK_REGIONS: RiskRegion[] = [
       "ARI",
       "DEN"
     ],
-    "value": 2,
     "label": [
       292,
       205
@@ -91,7 +87,6 @@ export const RISK_REGIONS: RiskRegion[] = [
       "DAL",
       "HOU"
     ],
-    "value": 1,
     "label": [
       440,
       470
@@ -107,7 +102,6 @@ export const RISK_REGIONS: RiskRegion[] = [
       "GB",
       "CHI"
     ],
-    "value": 2,
     "label": [
       530.0,
       174.0
@@ -124,7 +118,6 @@ export const RISK_REGIONS: RiskRegion[] = [
       "CIN",
       "PIT"
     ],
-    "value": 3,
     "label": [
       716,
       142
@@ -140,7 +133,6 @@ export const RISK_REGIONS: RiskRegion[] = [
       "NO",
       "CAR"
     ],
-    "value": 3,
     "label": [
       628,
       408
@@ -155,7 +147,6 @@ export const RISK_REGIONS: RiskRegion[] = [
       "TB",
       "MIA"
     ],
-    "value": 1,
     "label": [
       806,
       478
@@ -170,7 +161,6 @@ export const RISK_REGIONS: RiskRegion[] = [
       "WAS",
       "PHI"
     ],
-    "value": 2,
     "label": [
       888,
       306
@@ -186,7 +176,6 @@ export const RISK_REGIONS: RiskRegion[] = [
       "NE",
       "BUF"
     ],
-    "value": 1,
     "label": [
       912,
       140

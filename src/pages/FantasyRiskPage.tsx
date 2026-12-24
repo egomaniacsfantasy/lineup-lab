@@ -49,7 +49,19 @@ interface RegionStats {
   routes: number;
   /** Outside teams that can attack into the region. */
   attackers: string[];
+  /** How hard the region is to hold: territories + front line + attack routes in. */
+  score: number;
+  /** Players you steal while you hold the whole region. */
+  value: number;
 }
+
+/**
+ * The sum rule. Every territory you must take, every one you must guard and
+ * every route an enemy can come in by counts one point. The regions fall in
+ * three clear bands (7 to 10, 13 to 16, 20 and up), so the cut points sit in
+ * the gaps rather than on top of any region.
+ */
+const stealValue = (score: number) => (score <= 11 ? 1 : score <= 18 ? 2 : 3);
 
 function regionStats(r: RiskRegion): RegionStats {
   const inside = new Set(r.teams);
@@ -64,7 +76,8 @@ function regionStats(r: RiskRegion): RegionStats {
       }
     }
   }
-  return { frontline, routes, attackers: [...attackers].sort() };
+  const score = r.teams.length + frontline.length + routes;
+  return { frontline, routes, attackers: [...attackers].sort(), score, value: stealValue(score) };
 }
 
 const STATS = new Map(RISK_REGIONS.map((r) => [r.id, regionStats(r)]));
@@ -102,7 +115,7 @@ const teamLabel = (abbr: string) => {
 };
 
 const SORTED_REGIONS = [...RISK_REGIONS].sort(
-  (a, b) => a.value - b.value || (STATS.get(a.id)?.routes ?? 0) - (STATS.get(b.id)?.routes ?? 0),
+  (a, b) => (STATS.get(a.id)?.score ?? 0) - (STATS.get(b.id)?.score ?? 0),
 );
 
 export function FantasyRiskPage() {
@@ -143,7 +156,7 @@ export function FantasyRiskPage() {
         <p className="risk-page__lede">
           Each NFL team owns the land closer to its stadium than to any other. Teams whose land
           touches can attack each other. The board is split into 9 regions by US geography: hold
-          a whole region and you steal players, more for the regions that are harder to defend.
+          a whole region and you steal players. A region's score is its territories plus its front-line territories plus its attack routes in: up to 11 steals 1 player, 12 to 18 steals 2, 19 and up steals 3.
         </p>
       </header>
 
@@ -268,7 +281,7 @@ export function FantasyRiskPage() {
                 {r.name.toUpperCase()}
               </text>
               <text className="risk-label__value" x={r.label[0]} y={r.label[1] + 9}>
-                {`Steal ${r.value}`}
+                {`Steal ${STATS.get(r.id)?.value ?? 0}`}
               </text>
             </g>
           ))}
@@ -297,11 +310,11 @@ export function FantasyRiskPage() {
               >
                 <span className="risk-div__head">
                   <span className="risk-div__name">{r.name}</span>
-                  <span className="risk-div__value">Steal {r.value}</span>
+                  <span className="risk-div__value">Steal {s?.value}</span>
                 </span>
                 <span className="risk-div__stats">
-                  {r.teams.length} territories · {s?.frontline.length} on the front line ·{' '}
-                  {s?.routes} attack routes in
+                  {r.teams.length} territories + {s?.frontline.length} on the front line +{' '}
+                  {s?.routes} attack routes in = <strong className="risk-div__score">{s?.score}</strong>
                 </span>
                 <ul className="risk-div__teams">
                   {r.teams.map((abbr) => (
@@ -359,7 +372,10 @@ function Detail({
     return (
       <section className="risk-detail" aria-live="polite">
         <h2 className="risk-detail__title">
-          {selRegion.name} <span className="risk-detail__sub">Steal {selRegion.value}</span>
+          {selRegion.name}{' '}
+          <span className="risk-detail__sub">
+            Steal {STATS.get(selRegion.id)?.value} · score {STATS.get(selRegion.id)?.score}
+          </span>
         </h2>
         <p className="risk-detail__body">
           {selRegion.teams.length} territories. To hold it you defend {s?.frontline.length} front-line{' '}

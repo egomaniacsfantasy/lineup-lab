@@ -354,3 +354,9 @@
     padding: 28px 32px 48px;
   }
 }
+
+.risk-div__score {
+  color: var(--text-primary);
+  font-weight: 800;
+}
+
