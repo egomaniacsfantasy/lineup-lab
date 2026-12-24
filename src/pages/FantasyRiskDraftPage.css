@@ -10,18 +10,45 @@
   order: -1;
 }
 
-/* Open (biddable, attackable) territories: lit, with a bright edge. */
+/* Game board: owner colours (src/risk/colors.ts), dark seams between
+   territories so every border reads, and open land in red. */
+.risk-draft .risk-terr {
+  stroke: #0b0b0d;
+  stroke-width: 1.6;
+}
+
 .risk-terr.risk-terr--open {
-  fill: color-mix(in srgb, var(--text-primary) 46%, var(--bg-inset));
-  stroke: var(--text-primary);
+  fill: color-mix(in srgb, #e5484d 42%, var(--bg-inset));
+  stroke: #ff6b6f;
   stroke-width: 2;
 }
 
-.risk-terr.risk-terr--open.risk-terr--hot,
-.risk-terr.risk-terr--picked {
-  fill: color-mix(in srgb, var(--amber) 55%, var(--bg-inset));
+.risk-terr.risk-terr--open.risk-terr--hot {
+  fill: color-mix(in srgb, var(--amber) 60%, #e5484d 15%);
   stroke: var(--amber);
   stroke-width: 2.5;
+}
+
+/* War: territories you can attack get a bright edge; the one you picked, amber. */
+.risk-terr.risk-terr--target {
+  stroke: #ffffff;
+  stroke-width: 3;
+}
+
+.risk-terr.risk-terr--picked {
+  stroke: var(--amber);
+  stroke-width: 4;
+}
+
+.risk-region--held {
+  stroke-width: 5;
+  stroke-opacity: 0.95;
+}
+
+.risk-label .risk-label__held {
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
 }
 
 .risk-line--attack {
@@ -714,4 +741,27 @@
 
 .risk-badge--mine text {
   fill: var(--text-amber);
+}
+
+.risk-war__swatch {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 6px;
+  border-radius: 3px;
+  vertical-align: -1px;
+}
+
+.risk-war__rosters {
+  display: grid;
+  gap: 8px;
+}
+
+.risk-war__roster {
+  max-height: 280px;
+  overflow-y: auto;
+}
+
+.risk-team--out {
+  opacity: 0.7;
 }

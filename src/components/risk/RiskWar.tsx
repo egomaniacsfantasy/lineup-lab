@@ -9,6 +9,7 @@ import {
   endTurn,
   heldRegions,
   onTurn,
+  MIN_ROSTER,
   steal,
   stealOptions,
   teamMoments,
@@ -16,6 +17,7 @@ import {
   type WarState,
 } from '../../risk/war';
 import { apiUrl } from '../../services/apiBase';
+import { ownerLook, regionHolders, teamColor } from '../../risk/colors';
 import { RiskBoardMap, type BoardLine } from './RiskBoardMap';
 
 /**
@@ -136,16 +138,13 @@ export function RiskWar({ war, setWar }: { war: WarState; setWar: (fn: (w: WarSt
             const o = owner.get(abbr);
             const isTarget = myTurn && war.stage === 'attack' && options.some((x) => x.target === abbr);
             const inBattle = war.stage === 'result' && war.battle && (war.battle.target === abbr || war.battle.from === abbr);
-            let className = o === USER_TEAM ? 'risk-terr--hot' : 'risk-terr--taken';
-            if (isTarget) className += abbr === picked ? ' risk-terr--picked' : ' risk-terr--open';
-            if (inBattle && abbr === war.battle?.target) className += ' risk-terr--open';
-            return {
-              className,
-              badge: o === undefined ? undefined : o === USER_TEAM ? 'YOU' : String(o),
-              badgeMine: o === USER_TEAM,
-              dim: myTurn && war.stage === 'attack' ? !isTarget && o !== USER_TEAM : false,
-            };
+            const look = ownerLook(o);
+            if (isTarget) look.className = abbr === picked ? 'risk-terr--picked' : 'risk-terr--target';
+            if (inBattle && abbr === war.battle?.target) look.className = 'risk-terr--picked';
+            look.dim = myTurn && war.stage === 'attack' ? !isTarget && o !== USER_TEAM : false;
+            return look;
           }}
+          regionHolder={regionHolders(owner)}
           onTap={(abbr) => {
             if (options.some((o) => o.target === abbr)) setPicked(abbr);
           }}
@@ -154,8 +153,8 @@ export function RiskWar({ war, setWar }: { war: WarState; setWar: (fn: (w: WarSt
         <figcaption className="risk-map__legend">
           <span>
             {myTurn && war.stage === 'attack'
-              ? 'Bright territories are the ones you can attack; tap one or pick from the list.'
-              : 'Numbers on a logo are the AI that owns it.'}
+              ? 'White-edged territories are the ones you can attack; tap one or pick from the list.'
+              : 'Each AI has its own colour and number (you are amber). A thick coloured outline and a label mean that team holds the whole region.'}
           </span>
         </figcaption>
       </figure>
@@ -176,7 +175,7 @@ export function RiskWar({ war, setWar }: { war: WarState; setWar: (fn: (w: WarSt
               </div>
               <p className="risk-page__hint">
                 You held {heldRegions(owner, USER_TEAM).map((r) => `${r.name} (${REGION_VALUE.get(r.id)})`).join(' and ')}{' '}
-                when your turn began. Take anyone from any team (they keep at least one player); your roster grows.
+                when your turn began. Take anyone: teams still playing keep at least {MIN_ROSTER} players, and every player of an eliminated team is up for grabs. Your roster grows.
               </p>
               <table className="risk-table">
                 <thead>
@@ -298,7 +297,10 @@ export function RiskWar({ war, setWar }: { war: WarState; setWar: (fn: (w: WarSt
               <tbody>
                 {standings.map((s) => (
                   <tr className={s.t === USER_TEAM ? 'risk-war__you' : ''} key={s.t}>
-                    <td title={s.held.map((r) => r.name).join(', ')}>{name(s.t)}</td>
+                    <td title={s.held.map((r) => r.name).join(', ')}>
+                      <span className="risk-war__swatch" style={{ background: teamColor(s.t) }} />
+                      {name(s.t)}
+                    </td>
                     <td className="num">{s.terr}</td>
                     <td className="num">{s.held.reduce((n, r) => n + (REGION_VALUE.get(r.id) ?? 1), 0) || ''}</td>
                     <td className="num">{s.size}</td>
@@ -308,7 +310,9 @@ export function RiskWar({ war, setWar }: { war: WarState; setWar: (fn: (w: WarSt
               </tbody>
             </table>
             {war.eliminated.length ? (
-              <p className="risk-page__hint">Out: {war.eliminated.map(name).join(', ')}</p>
+              <p className="risk-page__hint">
+                Out: {war.eliminated.map(name).join(', ')}. Their players stay on the board for anyone to steal.
+              </p>
             ) : null}
           </section>
           <section className="risk-draft__panel">
@@ -327,6 +331,48 @@ export function RiskWar({ war, setWar }: { war: WarState; setWar: (fn: (w: WarSt
           </section>
         </aside>
       </div>
+
+      <section className="risk-war__rosters">
+        <h2 className="risk-section__title">Every lineup</h2>
+        <div className="risk-teams">
+          {[...alive(war), ...war.eliminated].map((t) => {
+            const ids = [...(war.rosters[t] ?? [])].sort((a, b) => pl(b).avg - pl(a).avg);
+            const out = war.eliminated.includes(t);
+            const held = heldRegions(owner, t);
+            const terr = Object.values(war.owner).filter((o) => o === t).length;
+            return (
+              <div className={`risk-team${t === USER_TEAM ? ' risk-team--you' : ''}${out ? ' risk-team--out' : ''}`} key={t}>
+                <div className="risk-team__head">
+                  <span className="risk-team__name">
+                    <span className="risk-war__swatch" style={{ background: teamColor(t) }} />
+                    {name(t)}
+                    {out ? ' (out)' : ''}
+                  </span>
+                  <span className="risk-team__total">
+                    {fmt(teamMoments(war.rosters[t] ?? []).m)} expected, {ids.length} players
+                  </span>
+                </div>
+                <p className="risk-team__week">
+                  {out
+                    ? 'Eliminated; these players can be stolen.'
+                    : `${terr} ${terr === 1 ? 'territory' : 'territories'}${
+                        held.length ? `, holds ${held.map((r) => `${r.name} (steal ${REGION_VALUE.get(r.id)})`).join(', ')}` : ''
+                      }`}
+                </p>
+                <ul className="risk-team__slots risk-war__roster">
+                  {ids.map((id) => (
+                    <li key={id}>
+                      <span className="risk-team__slot">{pl(id).pos}</span>
+                      <span className="risk-team__player">{pl(id).name}</span>
+                      <span className="risk-team__avg">{fmt(pl(id).avg)}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            );
+          })}
+        </div>
+      </section>
     </div>
   );
 }

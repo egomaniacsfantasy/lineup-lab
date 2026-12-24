@@ -847,29 +847,39 @@ and the connect screen consumes it on read.
   width with open territories lit.
 
   **War (`src/risk/war.ts`, UI `src/components/risk/RiskWar.tsx`).** "Start
-  the war" from the finished board. Sequential prototype: every round the
-  surviving teams play in a new random order. At the start of a turn, each
-  region held whole (checked at that moment; completing one mid-turn pays
-  next turn) lets the team steal its value in players from any team (any
-  position, rosters grow past 9, a team keeps its last player). Then the
-  team must attack one enemy territory bordering one of its own: whole
-  roster against whole roster, one simulated week each (empirical draws),
-  exact tie random; win and it changes hands, lose and nothing else happens.
-  A team with no territories is eliminated and its players leave the game;
-  the last team standing wins. The AI scores a board per team in steal units
-  (held regions times steal value over a few turns, discounted by survival
-  odds against bordering enemies; partial regions by share squared; a little
-  per territory; elimination very negative) and maximizes its own value
-  minus a weighted sum of rivals' (more weight on leaders and neighbours), so
-  it completes regions, breaks rivals' regions and picks off weak holders.
-  Every legal attack is rated chance to win (normal approximation on exact
-  per-player moments) times the change in that utility, with small noise;
-  steals take the highest-mean player, inflated when the victim is a leader
-  or neighbour. Your turn shows every attack with its chance, both expected
-  totals and SDs, region notes, the AI's pick, and attack lines on the map;
-  battles you are in are revealed live. AI turns play themselves (Pause,
-  Fast); a full all-AI game takes about 30 rounds.
+  the war" from the finished board. Sequential prototype: the turn order is
+  drawn once when the war starts and kept every round. At the start of a
+  turn, each region held whole (checked at that moment; completing one
+  mid-turn pays next turn) lets the team steal its value in players (any
+  position, rosters grow past 9). Teams still playing keep at least 7
+  players (`MIN_ROSTER`); an eliminated team's players stay on the board and
+  can all be stolen. Then the team must attack one enemy territory bordering
+  one of its own: whole roster against whole roster, one simulated week each
+  (empirical draws), exact tie random; win and it changes hands, lose and
+  nothing else happens. No territories left = eliminated; the last team
+  standing wins. The AI scores a board per team in steal units (held regions
+  times steal value over a few turns, discounted by survival odds against
+  bordering enemies; partial regions by share squared; a little per
+  territory; pressure on bordering enemy land; elimination very negative)
+  and maximizes its own value minus a weighted sum of rivals' (more weight
+  on leaders and neighbours). Attacks: chance to win (normal approximation on
+  exact per-player moments) times the change in that utility, small noise.
+  Steals: the board is re-rated with each top candidate moved, and the move
+  that most improves its position while weakening the rivals it fears wins.
+  Weights live in `AiParams` / `DEFAULT_AI` and are tuned by self-play:
+  `npx tsx scripts/risk/tune_war_ai.ts [generations] [games]` (16 weight
+  sets per generation in all-AI wars, best 6 survive and mutate, then the
+  winner plays the default head to head). Your turn shows every attack with
+  its chance, both expected totals and SDs, region notes, the AI's pick and
+  attack lines; battles you are in play live; every team's full lineup is
+  listed below the board. AI turns play themselves (Pause, Fast).
 
+  **Board colours (`src/risk/colors.ts`).** A deliberate exception to the
+  colour rule, limited to the Fantasy Risk game pages, asked for by the user:
+  each AI owns a hue (land and number badge), you stay amber, open land is
+  red, territories are separated by dark seams, and a region held whole gets
+  a thick outline in its holder's colour plus a "holds it" label. The hues
+  carry no money meaning here.
 - **Looking ahead.** The Hub's hero carries a "Week N >" control, and pressing
   it swaps the main column for that week: the line (optimal-vs-optimal, said out
   loud), the opponent's name, record and projected total, **what the week is

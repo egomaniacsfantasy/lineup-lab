@@ -30,8 +30,17 @@ export interface TerritoryLook {
   /** Short owner tag drawn on the logo, e.g. "YOU" or "3". */
   badge?: string;
   badgeMine?: boolean;
+  /** Owner colour for the badge. */
+  badgeColor?: string;
+  /** Owner colour for the land (a CSS colour). */
+  fill?: string;
   /** Faded: not pickable right now. */
   dim?: boolean;
+}
+
+export interface RegionHolder {
+  name: string;
+  color: string;
 }
 
 const PLACED = new Map(TERRITORIES.map((t) => [t.abbr, placed(t).at]));
@@ -47,12 +56,15 @@ export function RiskBoardMap({
   onTap,
   regionValue,
   lines = [],
+  regionHolder,
 }: {
   look: (abbr: string) => TerritoryLook;
   onTap?: (abbr: string) => void;
   regionValue: (regionId: string) => number;
   /** Attack lines between two territories' logos. */
   lines?: BoardLine[];
+  /** Who holds each region whole, if anyone: outlined and named on the map. */
+  regionHolder?: (regionId: string) => RegionHolder | null;
 }) {
   return (
     <svg
@@ -75,12 +87,21 @@ export function RiskBoardMap({
             d={TERRITORY_SHAPES[t.abbr]}
             key={t.abbr}
             onClick={onTap ? () => onTap(t.abbr) : undefined}
+            style={l.fill ? { fill: l.fill } : undefined}
           />
         );
       })}
       {RISK_REGIONS.map((r) => (
         <path className="risk-region" d={r.shape} key={r.id} />
       ))}
+      {regionHolder
+        ? RISK_REGIONS.map((r) => {
+            const h = regionHolder(r.id);
+            return h ? (
+              <path className="risk-region risk-region--held" d={r.shape} key={`held-${r.id}`} style={{ stroke: h.color }} />
+            ) : null;
+          })
+        : null}
       {lines.map((l) => {
         const a = PLACED.get(l.from);
         const b = PLACED.get(l.to);
@@ -124,13 +145,14 @@ export function RiskBoardMap({
             {l.badge ? (
               <g className={`risk-badge${l.badgeMine ? ' risk-badge--mine' : ''}`}>
                 <rect
+                  style={l.badgeColor && !l.badgeMine ? { fill: l.badgeColor } : undefined}
                   height={13}
                   rx={6.5}
                   width={l.badge.length * 6 + 8}
                   x={at[0] + 8}
                   y={at[1] - 20}
                 />
-                <text x={at[0] + 12} y={at[1] - 10.5}>
+                <text style={l.badgeColor && !l.badgeMine ? { fill: '#111' } : undefined} x={at[0] + 12} y={at[1] - 10.5}>
                   {l.badge}
                 </text>
               </g>
@@ -146,6 +168,11 @@ export function RiskBoardMap({
           <text className="risk-label__value" x={r.label[0]} y={r.label[1] + 9}>
             {`Steal ${regionValue(r.id)}`}
           </text>
+          {regionHolder?.(r.id) ? (
+            <text className="risk-label__held" style={{ fill: regionHolder(r.id)?.color }} x={r.label[0]} y={r.label[1] + 22}>
+              {(regionHolder(r.id)?.name ?? '').toUpperCase()}
+            </text>
+          ) : null}
         </g>
       ))}
     </svg>

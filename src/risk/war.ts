@@ -2,18 +2,19 @@
  * Fantasy Risk: the war.
  *
  * THE RULES (prototype, sequential turns)
- * Every round the surviving teams play in a new random order. A turn is:
+ * The turn order is drawn once when the war starts and holds every round. A
+ * turn is:
  *  1. Steal. Every region you hold COMPLETELY at the start of your turn lets
  *     you steal its value in players (Florida 1, Deep South 3, both 4) from
  *     any other team. A region you complete during your turn pays from your
- *     next turn on. Your roster grows past 9; any position. A team keeps its
- *     last player.
+ *     next turn on. Your roster grows past 9; any position. A team still in
+ *     the game keeps at least MIN_ROSTER (7) players.
  *  2. Attack. You must attack one enemy territory that borders one of yours.
  *     Your whole roster plays their whole roster, one simulated week each
  *     (exact tie: random). Win and the territory is yours; lose and nothing
  *     else happens.
- * A team with no territories is eliminated and its players leave the game.
- * The last team standing wins.
+ * A team with no territories is eliminated; its players stay on the board and
+ * anyone can steal them (all of them). The last team standing wins.
  *
  * HOW THE AI PLAYS
  * It scores a board for each team in steal units (one steal = one player a
@@ -30,9 +31,11 @@
  * region a rival is about to complete or already holds rather than only
  * grabbing for itself. Every legal attack is rated as chance to win times
  * the change in utility, with a little noise, and it takes the best (there
- * is no cost to losing, so it is pure expected value). Steals take the
- * player worth the most to it, inflated when taking him also weakens a
- * leader or a neighbour.
+ * is no cost to losing, so it is pure expected value). For a steal it
+ * re-rates the whole board with each candidate moved onto its roster: the
+ * pick that most improves its position (holding its land, beating its
+ * neighbours) while weakening the rivals it fears (leaders, neighbours) wins,
+ * with a little noise. The weights (AiParams) were tuned by self-play.
  */
 import { BORDERS, RISK_REGIONS } from '../data/riskMap';
 import { POSITION_DIST, type RiskPlayer } from '../data/riskPlayers';
@@ -75,6 +78,8 @@ export interface WarState {
   battle: Battle | null;
   counter: number;
   winner: number | null;
+  /** Per-team AI weights (self-play only; the game uses DEFAULT_AI). */
+  ai?: Record<number, AiParams>;
 }
 
 /* ------------------------------------------------------------ helpers --- */
@@ -157,20 +162,72 @@ export const stealsFor = (owner: Map<string, number>, team: number) =>
 
 /* ----------------------------------------------------------- valuation -- */
 
-const HOLD_TURNS = 3; // a held region pays roughly this many turns
-const PROGRESS = 1.2;
-const PER_TERRITORY = 0.35;
-const ATTACK_RATE = 0.35; // chance a bordering enemy picks this territory
+/** The AI's weights. Tuned by self-play (scripts/risk/tune_war_ai.ts). */
+export interface AiParams {
+  /** Turns a held region is expected to keep paying. */
+  holdTurns: number;
+  /** Worth of a part-held region at 100% share (scaled by share squared). */
+  progress: number;
+  /** Worth of any one territory. */
+  perTerritory: number;
+  /** Chance a bordering enemy picks a given territory to attack. */
+  attackRate: number;
+  /** Weight on every rival's board value. */
+  rivalBase: number;
+  /** Extra weight on a rival, scaled by how close it is to the leader. */
+  rivalLeader: number;
+  /** Extra weight on a rival that borders us. */
+  rivalNeighbour: number;
+  /** Worth of being able to beat each bordering enemy territory. */
+  pressure: number;
+  /** Random tilt on each choice (log scale). */
+  noise: number;
+}
+
+/**
+ * Self-play result (2026-12-24, 5 generations x 300 all-AI wars on 24
+ * boards): this set beat the hand-set first version 55.3% +/- 3.1% of games
+ * over 1,000 fresh head-to-head games (6 seats each; even is 50%). It
+ * values held regions and plain territory more and worries about leaders
+ * less than the hand-set weights did (holdTurns 3, progress 1.2,
+ * perTerritory 0.35, attackRate 0.35, rivalBase 0.2, rivalLeader 0.45,
+ * rivalNeighbour 0.15, pressure 0.1, noise 0.12).
+ */
+export const DEFAULT_AI: AiParams = {
+  holdTurns: 4.78,
+  progress: 1.34,
+  perTerritory: 0.74,
+  attackRate: 0.38,
+  rivalBase: 0.15,
+  rivalLeader: 0.15,
+  rivalNeighbour: 0.03,
+  pressure: 0.09,
+  noise: 0.16,
+};
+
+/** Teams still in the game keep at least this many players. */
+export const MIN_ROSTER = 7;
 
 type Beat = (a: number, b: number) => number;
 
 function beatTable(rosters: Record<number, string[]>): Beat {
-  const cache = new Map<string, number>();
+  const mom = new Map<number, { m: number; v: number }>();
+  const get = (t: number) => {
+    let x = mom.get(t);
+    if (!x) {
+      x = teamMoments(rosters[t] ?? []);
+      mom.set(t, x);
+    }
+    return x;
+  };
+  const cache = new Map<number, number>();
   return (a, b) => {
-    const k = `${a}:${b}`;
+    const k = a * 64 + b;
     let v = cache.get(k);
     if (v === undefined) {
-      v = beatProb(rosters[a] ?? [], rosters[b] ?? []);
+      const A = get(a);
+      const B = get(b);
+      v = A.v + B.v < 1e-9 ? (A.m > B.m ? 1 : A.m < B.m ? 0 : 0.5) : phi((A.m - B.m) / Math.sqrt(A.v + B.v));
       cache.set(k, v);
     }
     return v;
@@ -178,37 +235,51 @@ function beatTable(rosters: Record<number, string[]>): Beat {
 }
 
 /** Chance a territory survives until its owner's next turn. */
-function holdChance(owner: Map<string, number>, t: string, team: number, beat: Beat) {
+function holdChance(owner: Map<string, number>, t: string, team: number, beat: Beat, P: AiParams) {
   const enemies = new Set<number>();
   for (const n of near(t)) {
     const o = owner.get(n);
     if (o !== undefined && o !== team) enemies.add(o);
   }
   let hold = 1;
-  for (const o of enemies) hold *= 1 - ATTACK_RATE * beat(o, team);
+  for (const o of enemies) hold *= 1 - P.attackRate * beat(o, team);
   return hold;
 }
 
-/** A team's board value in steal units. */
-export function boardValue(owner: Map<string, number>, team: number, beat: Beat) {
+/** A team's board value in steal units, as judged with weights P. */
+export function boardValue(owner: Map<string, number>, team: number, beat: Beat, P: AiParams = DEFAULT_AI) {
   let v = 0;
   let any = false;
   for (const r of RISK_REGIONS) {
     const mine = r.teams.filter((t) => owner.get(t) === team);
     if (!mine.length) continue;
     any = true;
-    const holds = mine.map((t) => holdChance(owner, t, team, beat));
+    const holds = mine.map((t) => holdChance(owner, t, team, beat, P));
     const avgHold = holds.reduce((s, h) => s + h, 0) / holds.length;
     const S = REGION_VALUE.get(r.id) ?? 1;
     if (mine.length === r.teams.length) {
       // Whole region: pays every turn it survives.
-      v += S * HOLD_TURNS * holds.reduce((p, h) => p * h, 1) ** 0.5;
+      v += S * P.holdTurns * holds.reduce((p, h) => p * h, 1) ** 0.5;
     } else {
-      v += S * PROGRESS * (mine.length / r.teams.length) ** 2 * avgHold;
+      v += S * P.progress * (mine.length / r.teams.length) ** 2 * avgHold;
     }
-    v += PER_TERRITORY * holds.reduce((s, h) => s + h, 0);
+    v += P.perTerritory * holds.reduce((s, h) => s + h, 0);
   }
-  return any ? v : -4; // elimination is the worst outcome
+  if (!any) return -4; // elimination is the worst outcome
+  // Pressure: how well this team can beat the enemy land it touches.
+  if (P.pressure) {
+    const seen = new Set<string>();
+    for (const t of ALL) {
+      if (owner.get(t) !== team) continue;
+      for (const n of near(t)) {
+        const o = owner.get(n);
+        if (o === undefined || o === team || seen.has(n)) continue;
+        seen.add(n);
+        v += P.pressure * beat(team, o);
+      }
+    }
+  }
+  return v;
 }
 
 function bordering(owner: Map<string, number>, a: number, b: number) {
@@ -220,22 +291,34 @@ function bordering(owner: Map<string, number>, a: number, b: number) {
 }
 
 /** How much a team cares about each rival's strength (leaders and neighbours count more). */
-function rivalWeights(owner: Map<string, number>, team: number, teams: number[], beat: Beat) {
-  const vals = new Map(teams.map((t) => [t, Math.max(0, boardValue(owner, t, beat))]));
+function rivalWeights(owner: Map<string, number>, team: number, teams: number[], beat: Beat, P: AiParams) {
+  const vals = new Map(teams.map((t) => [t, Math.max(0, boardValue(owner, t, beat, P))]));
   const top = Math.max(1e-6, ...teams.filter((t) => t !== team).map((t) => vals.get(t) ?? 0));
   const w = new Map<number, number>();
   for (const o of teams) {
     if (o === team) continue;
-    w.set(o, 0.2 + 0.45 * ((vals.get(o) ?? 0) / top) + (bordering(owner, team, o) ? 0.15 : 0));
+    w.set(
+      o,
+      P.rivalBase + P.rivalLeader * ((vals.get(o) ?? 0) / top) + (bordering(owner, team, o) ? P.rivalNeighbour : 0),
+    );
   }
   return w;
 }
 
-function utility(owner: Map<string, number>, team: number, teams: number[], weights: Map<number, number>, beat: Beat) {
-  let u = boardValue(owner, team, beat);
-  for (const o of teams) if (o !== team) u -= (weights.get(o) ?? 0) * Math.max(-4, boardValue(owner, o, beat));
+function utility(
+  owner: Map<string, number>,
+  team: number,
+  teams: number[],
+  weights: Map<number, number>,
+  beat: Beat,
+  P: AiParams,
+) {
+  let u = boardValue(owner, team, beat, P);
+  for (const o of teams) if (o !== team) u -= (weights.get(o) ?? 0) * Math.max(-4, boardValue(owner, o, beat, P));
   return u;
 }
+
+const paramsOf = (s: WarState, team: number) => s.ai?.[team] ?? DEFAULT_AI;
 
 /* ------------------------------------------------------------- attacks -- */
 
@@ -255,9 +338,10 @@ export interface AttackOption {
 export function attackOptions(s: WarState, team: number, noiseSeed?: number): AttackOption[] {
   const owner = ownerMap(s);
   const teams = alive(s);
+  const P = paramsOf(s, team);
   const beat = beatTable(s.rosters);
-  const weights = rivalWeights(owner, team, teams, beat);
-  const base = utility(owner, team, teams, weights, beat);
+  const weights = rivalWeights(owner, team, teams, beat, P);
+  const base = utility(owner, team, teams, weights, beat, P);
   const r = noiseSeed === undefined ? null : rng(noiseSeed);
   const seen = new Map<string, string>();
   for (const t of ALL) {
@@ -277,7 +361,7 @@ export function attackOptions(s: WarState, team: number, noiseSeed?: number): At
     const region = REGION_OF.get(target);
     const defHeld = region ? region.teams.every((t) => owner.get(t) === defender) : false;
     owner.set(target, team);
-    const gain = utility(owner, team, teams, weights, beat) - base;
+    const gain = utility(owner, team, teams, weights, beat, P) - base;
     const completes = region ? region.teams.every((t) => owner.get(t) === team) && !heldBefore.has(region.id) : false;
     const mineNow = region ? region.teams.filter((t) => owner.get(t) === team).length : 0;
     const defLeft = ALL.filter((t) => owner.get(t) === defender).length;
@@ -287,7 +371,7 @@ export function attackOptions(s: WarState, team: number, noiseSeed?: number): At
     else if (region && mineNow > 1) notes.push(`${mineNow} of ${region.teams.length} in ${region.name}`);
     if (defHeld && region) notes.push(`breaks ${defender === USER_TEAM ? 'your' : `AI ${defender}'s`} ${region.name}`);
     if (defLeft === 0) notes.push(`eliminates ${defender === USER_TEAM ? 'you' : warTeamName(defender)}`);
-    const noise = r ? Math.exp(0.12 * (r() * 2 - 1)) : 1;
+    const noise = r ? Math.exp(P.noise * (r() * 2 - 1)) : 1;
     out.push({
       target,
       from,
@@ -318,30 +402,63 @@ export interface StealOption {
   why: string;
 }
 
-export function stealOptions(s: WarState, team: number): StealOption[] {
+const anyStealable = (s: WarState, team: number) =>
+  Object.keys(s.rosters)
+    .map(Number)
+    .some((v) => v !== team && stealable(s, v));
+
+/** Can a player be stolen from team v right now? */
+function stealable(s: WarState, v: number) {
+  const n = (s.rosters[v] ?? []).length;
+  return s.eliminated.includes(v) ? n > 0 : n > MIN_ROSTER;
+}
+
+/**
+ * Every player a team may steal, best first for that team. Each candidate is
+ * scored by what the move does to the stealer's whole position: its own
+ * board (holding its regions, beating its neighbours) gets stronger and the
+ * victim's gets weaker, weighted the way the AI weighs rivals (leaders and
+ * neighbours count more). Players of eliminated teams stay in the game and
+ * can be stolen; teams still playing keep at least MIN_ROSTER.
+ */
+export function stealOptions(s: WarState, team: number, noiseSeed?: number): StealOption[] {
   const owner = ownerMap(s);
   const teams = alive(s);
+  const P = paramsOf(s, team);
   const beat = beatTable(s.rosters);
-  const weights = rivalWeights(owner, team, teams, beat);
-  const out: StealOption[] = [];
-  for (const v of teams) {
-    if (v === team) continue;
-    const ros = s.rosters[v] ?? [];
-    if (ros.length <= 1) continue;
-    const w = weights.get(v) ?? 0;
-    const adj = bordering(owner, team, v);
-    for (const id of ros) {
-      const m = moments(pl(id)).m;
-      out.push({
-        id,
-        from: v,
-        value: m * (1 + w),
-        why: `${pl(id).name} (${m.toFixed(1)}) from ${objName(v)}${
-          w >= 0.55 ? ', a leader' : adj ? ', a neighbour' : ''
-        }`,
-      });
-    }
+  const weights = rivalWeights(owner, team, teams, beat, P);
+  const base = utility(owner, team, teams, weights, beat, P);
+  const r = noiseSeed === undefined ? null : rng(noiseSeed);
+  const pool: Array<{ id: string; from: number; m: number }> = [];
+  for (const v of Object.keys(s.rosters).map(Number)) {
+    if (v === team || !stealable(s, v)) continue;
+    for (const id of s.rosters[v]) pool.push({ id, from: v, m: moments(pl(id)).m });
   }
+  pool.sort((a, b) => b.m - a.m);
+  const out: StealOption[] = pool.map((c, i) => {
+    let gain = 0;
+    if (i < 40) {
+      // Re-rate the board with the player moved.
+      const moved = {
+        ...s.rosters,
+        [c.from]: s.rosters[c.from].filter((x) => x !== c.id),
+        [team]: [...(s.rosters[team] ?? []), c.id],
+      };
+      gain = utility(owner, team, teams, weights, beatTable(moved), P) - base;
+    }
+    const noise = r ? Math.exp(P.noise * (r() * 2 - 1)) : 1;
+    const w = weights.get(c.from) ?? 0;
+    const out = s.eliminated.includes(c.from);
+    return {
+      id: c.id,
+      from: c.from,
+      // Utility first; the player's points break ties and rank the rest.
+      value: (gain + 0.01 * c.m) * noise,
+      why: `${pl(c.id).name} (${c.m.toFixed(1)}) from ${objName(c.from)}${
+        out ? ', out of the game' : w >= P.rivalBase + 0.35 ? ', a leader' : bordering(owner, team, c.from) ? ', a neighbour' : ''
+      }`,
+    };
+  });
   return out.sort((a, b) => b.value - a.value);
 }
 
@@ -354,17 +471,17 @@ function startTurn(s: WarState): WarState {
   if (next.turn >= next.order.length) {
     const left = alive(next);
     if (left.length <= 1) return { ...next, stage: 'over', winner: left[0] ?? null };
-    const r = rng((next.seed ^ ((next.round + 1) * 40503)) >>> 0);
+    // The order drawn at the start of the war holds for every round.
     next.round += 1;
-    next.order = shuffle(left, r);
     next.turn = 0;
+    while (next.eliminated.includes(next.order[next.turn])) next.turn += 1;
   }
   const team = next.order[next.turn];
   const owner = ownerMap(next);
   const steals = stealsFor(owner, team);
   next.stealsLeft = steals;
   next.battle = null;
-  next.stage = steals > 0 && stealOptions(next, team).length ? 'steal' : 'attack';
+  next.stage = steals > 0 && anyStealable(next, team) ? 'steal' : 'attack';
   if (next.stage === 'attack' && !attackOptions(next, team).length) {
     next.log = [...next.log, entry(next, team, 'skip', `${warTeamName(team)} has nobody to attack.`)];
     next.stage = 'result';
@@ -402,7 +519,7 @@ export function steal(s: WarState, id: string, why?: string): WarState {
   const team = onTurn(s);
   if (s.stage !== 'steal' || s.stealsLeft <= 0) return s;
   const from = Number(Object.entries(s.rosters).find(([, ids]) => ids.includes(id))?.[0]);
-  if (Number.isNaN(from) || from === team || (s.rosters[from] ?? []).length <= 1) return s;
+  if (Number.isNaN(from) || from === team || !stealable(s, from)) return s;
   const rosters = {
     ...s.rosters,
     [from]: s.rosters[from].filter((x) => x !== id),
@@ -419,7 +536,7 @@ export function steal(s: WarState, id: string, why?: string): WarState {
       entry(s, team, 'steal', `${warTeamName(team)} ${team === USER_TEAM ? 'steal' : 'steals'} ${pl(id).name} from ${objName(from)}.`, why),
     ],
   };
-  if (left > 0 && stealOptions(next, team).length) return next;
+  if (left > 0 && anyStealable(next, team)) return next;
   const after = { ...next, stage: 'attack' as const };
   if (!attackOptions(after, team).length) {
     return { ...after, stage: 'result', log: [...after.log, entry(after, team, 'skip', `${warTeamName(team)} has nobody to attack.`)] };
@@ -453,10 +570,10 @@ export function attack(s: WarState, target: string, why?: string): WarState {
     ),
   ];
   const eliminated = [...s.eliminated];
-  let rosters = s.rosters;
+  const rosters = s.rosters;
   if (attackerWon && !Object.values(owner).includes(opt.defender)) {
+    // Out of the game, but its players stay on the board to be stolen.
     eliminated.push(opt.defender);
-    rosters = { ...rosters, [opt.defender]: [] };
     log.push(entry({ ...s, log }, opt.defender, 'out', `${warTeamName(opt.defender)} ${opt.defender === USER_TEAM ? 'are' : 'is'} eliminated.`));
   }
   const next: WarState = {
@@ -497,7 +614,7 @@ export function endTurn(s: WarState): WarState {
 export function aiStep(s: WarState): WarState {
   const team = onTurn(s);
   if (s.stage === 'steal') {
-    const pick = stealOptions(s, team)[0];
+    const pick = stealOptions(s, team, (s.seed ^ ((s.counter + 7) * 2654435761)) >>> 0)[0];
     return pick ? steal(s, pick.id, pick.why) : { ...s, stage: 'attack' };
   }
   if (s.stage === 'attack') {

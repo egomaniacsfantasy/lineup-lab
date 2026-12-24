@@ -4,6 +4,7 @@ import { RiskBidding } from '../components/risk/RiskBidding';
 import { RiskWar } from '../components/risk/RiskWar';
 import { biddingDone, ownersAfter, type BiddingState } from '../risk/bidding';
 import { newWar, type WarState } from '../risk/war';
+import { ownerLook, regionHolders } from '../risk/colors';
 import { RiskBoardMap } from '../components/risk/RiskBoardMap';
 import { RISK_PLAYERS, RISK_SEASON, type RiskPlayer, type RiskPos } from '../data/riskPlayers';
 import { RISK_REGIONS } from '../data/riskMap';
@@ -228,7 +229,7 @@ export function FantasyRiskDraftPage() {
               : phase === 'bidding'
                 ? 'Every open territory goes to the highest simulated score. Split your 9 players across them any way you like; the AIs bid in secret, then the scores come in live. Unbid territories go to another round until all 32 are owned.'
                 : phase === 'war'
-                  ? 'Teams take turns in a new random order every round. At the start of your turn, every region you hold whole lets you steal its value in players from anyone. Then you must attack one bordering enemy territory: your whole roster against theirs, one simulated week, and the winner keeps it. No territories left and you are out; last team standing wins.'
+                  ? 'The turn order is drawn once and kept every round. At the start of your turn, every region you hold whole lets you steal its value in players from anyone (teams still playing keep at least 7; eliminated teams can be stripped). Then you must attack one bordering enemy territory: your whole roster against theirs, one simulated week, and the winner keeps it. No territories left and you are out; last team standing wins.'
                   : 'Every territory is owned. Here is every team, its territories, and a simulated week.'}
         </p>
       </header>
@@ -359,20 +360,14 @@ export function FantasyRiskDraftPage() {
             <RiskBoardMap
               look={(abbr) => {
                 const o = owner.get(abbr);
-                if (o === undefined) {
-                  return { dim: clock !== USER_TEAM };
-                }
-                return {
-                  className: o === USER_TEAM ? 'risk-terr--hot' : 'risk-terr--taken',
-                  badge: o === USER_TEAM ? 'YOU' : String(o),
-                  badgeMine: o === USER_TEAM,
-                };
+                return ownerLook(o);
               }}
               onTap={(abbr) => draftTerritory(abbr)}
+              regionHolder={regionHolders(owner)}
               regionValue={(id) => REGION_VALUE.get(id) ?? 1}
             />
             <figcaption className="risk-map__legend">
-              <span>Numbers on a logo are the AI that owns it. Faded territories are still free.</span>
+              <span>Each AI has its own colour (you are amber) and its number on the logo. Red territories are still free.</span>
             </figcaption>
           </figure>
           <aside className="risk-draft__side">
@@ -460,13 +455,9 @@ export function FantasyRiskDraftPage() {
             <RiskBoardMap
               look={(abbr) => {
                 const o = owner.get(abbr);
-                if (o === undefined) return { dim: true };
-                return {
-                  className: o === USER_TEAM ? 'risk-terr--hot' : 'risk-terr--taken',
-                  badge: o === USER_TEAM ? 'YOU' : String(o),
-                  badgeMine: o === USER_TEAM,
-                };
+                return ownerLook(o);
               }}
+              regionHolder={regionHolders(owner)}
               regionValue={(id) => REGION_VALUE.get(id) ?? 1}
             />
           </figure>

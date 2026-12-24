@@ -12,6 +12,7 @@ import {
   type BidRound,
 } from '../../risk/bidding';
 import { apiUrl } from '../../services/apiBase';
+import { ownerLook, regionHolders } from '../../risk/colors';
 import { RiskBoardMap } from './RiskBoardMap';
 
 /**
@@ -268,17 +269,13 @@ function BidForm({
                 const n = stackOf(abbr).length;
                 return n ? { className: 'risk-terr--open risk-terr--hot', badge: `${n}`, badgeMine: true } : { className: 'risk-terr--open' };
               }
-              return {
-                className: o === USER_TEAM ? 'risk-terr--hot' : 'risk-terr--taken',
-                badge: o === USER_TEAM ? 'YOU' : String(o),
-                badgeMine: o === USER_TEAM,
-                dim: true,
-              };
+              return ownerLook(o);
             }}
+            regionHolder={regionHolders(owner)}
             regionValue={(id) => REGION_VALUE.get(id) ?? 1}
           />
           <figcaption className="risk-map__legend">
-            <span>Lit territories are open. A number on an open territory is how many of your players you sent.</span>
+            <span>Red territories are open (amber once you send players; the number is how many). Each AI has its own colour.</span>
           </figcaption>
         </figure>
       </aside>
@@ -424,14 +421,12 @@ function Reveal({
           <RiskBoardMap
             look={(abbr) => {
               const o = mapOwner.get(abbr);
-              if (o === undefined) return { className: round.open.includes(abbr) ? 'risk-terr--open' : '' };
-              return {
-                className: o === USER_TEAM ? 'risk-terr--hot' : 'risk-terr--taken',
-                badge: o === USER_TEAM ? 'YOU' : String(o),
-                badgeMine: o === USER_TEAM,
-                dim: !round.open.includes(abbr),
-              };
+              const look = ownerLook(o);
+              // Territories won this round get a bright edge.
+              if (o !== undefined && round.open.includes(abbr)) look.className = 'risk-terr--target';
+              return look;
             }}
+            regionHolder={regionHolders(mapOwner)}
             regionValue={(id) => REGION_VALUE.get(id) ?? 1}
           />
         </figure>
