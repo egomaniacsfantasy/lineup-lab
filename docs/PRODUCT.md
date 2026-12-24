@@ -843,7 +843,32 @@ and the connect screen consumes it on read.
   reveal is live: players score one at a time, weakest first, with running
   totals per bidder and the winner called per territory (Skip to the end).
   The result shows each lineup, expected total with an 80% range,
-  territories and regions held, and a simulated week. No battles yet.
+  territories and regions held, and a simulated week. The bidding map is full
+  width with open territories lit.
+
+  **War (`src/risk/war.ts`, UI `src/components/risk/RiskWar.tsx`).** "Start
+  the war" from the finished board. Sequential prototype: every round the
+  surviving teams play in a new random order. At the start of a turn, each
+  region held whole (checked at that moment; completing one mid-turn pays
+  next turn) lets the team steal its value in players from any team (any
+  position, rosters grow past 9, a team keeps its last player). Then the
+  team must attack one enemy territory bordering one of its own: whole
+  roster against whole roster, one simulated week each (empirical draws),
+  exact tie random; win and it changes hands, lose and nothing else happens.
+  A team with no territories is eliminated and its players leave the game;
+  the last team standing wins. The AI scores a board per team in steal units
+  (held regions times steal value over a few turns, discounted by survival
+  odds against bordering enemies; partial regions by share squared; a little
+  per territory; elimination very negative) and maximizes its own value
+  minus a weighted sum of rivals' (more weight on leaders and neighbours), so
+  it completes regions, breaks rivals' regions and picks off weak holders.
+  Every legal attack is rated chance to win (normal approximation on exact
+  per-player moments) times the change in that utility, with small noise;
+  steals take the highest-mean player, inflated when the victim is a leader
+  or neighbour. Your turn shows every attack with its chance, both expected
+  totals and SDs, region notes, the AI's pick, and attack lines on the map;
+  battles you are in are revealed live. AI turns play themselves (Pause,
+  Fast); a full all-AI game takes about 30 rounds.
 
 - **Looking ahead.** The Hub's hero carries a "Week N >" control, and pressing
   it swaps the main column for that week: the line (optimal-vs-optimal, said out

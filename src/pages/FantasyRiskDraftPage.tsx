@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { RiskBidding } from '../components/risk/RiskBidding';
+import { RiskWar } from '../components/risk/RiskWar';
 import { biddingDone, ownersAfter, type BiddingState } from '../risk/bidding';
+import { newWar, type WarState } from '../risk/war';
 import { RiskBoardMap } from '../components/risk/RiskBoardMap';
 import { RISK_PLAYERS, RISK_SEASON, type RiskPlayer, type RiskPos } from '../data/riskPlayers';
 import { RISK_REGIONS } from '../data/riskMap';
@@ -59,6 +61,7 @@ interface Saved {
   players: PlayerDraftState;
   territories: TerritoryDraftState | null;
   bidding?: BiddingState;
+  war?: WarState;
 }
 
 const teamName = (t: number) => (t === USER_TEAM ? 'You' : `AI ${t}`);
@@ -95,13 +98,15 @@ export function FantasyRiskDraftPage() {
   const { players: pd, territories: td } = saved;
   const bidding: BiddingState = saved.bidding ?? NO_BIDS;
   const draftOwner = useMemo(() => new Map((td?.picks ?? []).map((p) => [p.abbr, p.team])), [td]);
-  const phase: 'players' | 'territories' | 'bidding' | 'done' = !draftDone(pd)
+  const phase: 'players' | 'territories' | 'bidding' | 'done' | 'war' = !draftDone(pd)
     ? 'players'
     : !td || !territoryDone(td)
       ? 'territories'
       : !biddingDone(draftOwner, bidding)
         ? 'bidding'
-        : 'done';
+        : saved.war
+          ? 'war'
+          : 'done';
 
   // Start the territory draft as soon as the player draft ends.
   useEffect(() => {
@@ -211,7 +216,9 @@ export function FantasyRiskDraftPage() {
               ? 'Territory draft'
               : phase === 'bidding'
                 ? 'Bidding for territories'
-                : 'Board complete'}
+                : phase === 'war'
+                  ? 'War'
+                  : 'Board complete'}
         </h1>
         <p className="risk-page__lede">
           You and 11 AI managers. {phase === 'players'
@@ -220,7 +227,9 @@ export function FantasyRiskDraftPage() {
               ? 'New random order, snake draft of 2 territories each. 24 of the 32 are taken; the other 8 go up for bidding next. Tap a territory on the map when you are on the clock.'
               : phase === 'bidding'
                 ? 'Every open territory goes to the highest simulated score. Split your 9 players across them any way you like; the AIs bid in secret, then the scores come in live. Unbid territories go to another round until all 32 are owned.'
-                : 'Every territory is owned. Here is every team, its territories, and a simulated week.'}
+                : phase === 'war'
+                  ? 'Teams take turns in a new random order every round. At the start of your turn, every region you hold whole lets you steal its value in players from anyone. Then you must attack one bordering enemy territory: your whole roster against theirs, one simulated week, and the winner keeps it. No territories left and you are out; last team standing wins.'
+                  : 'Every territory is owned. Here is every team, its territories, and a simulated week.'}
         </p>
       </header>
 
@@ -405,6 +414,20 @@ export function FantasyRiskDraftPage() {
         </>
       ) : null}
 
+      {phase === 'war' && saved.war ? (
+        <>
+          <div className="risk-draft__done-actions">
+            <button className="risk-chip" onClick={restart} type="button">
+              New draft
+            </button>
+          </div>
+          <RiskWar
+            setWar={(fn) => setSaved((s) => (s.war ? { ...s, war: fn(s.war) } : s))}
+            war={saved.war}
+          />
+        </>
+      ) : null}
+
       {phase === 'done' && td ? (
         <>
           <section className="risk-draft__done-actions">
@@ -417,6 +440,13 @@ export function FantasyRiskDraftPage() {
               type="button"
             >
               Simulate a week
+            </button>
+            <button
+              className="risk-chip risk-chip--cta"
+              onClick={() => setSaved((s) => ({ ...s, war: newWar(s.seed, owner, teams) }))}
+              type="button"
+            >
+              Start the war
             </button>
             <button className="risk-chip" onClick={restart} type="button">
               New draft

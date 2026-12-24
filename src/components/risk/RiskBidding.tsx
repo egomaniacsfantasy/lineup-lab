@@ -159,7 +159,7 @@ function BidForm({
     : open;
 
   return (
-    <div className="risk-draft__grid risk-draft__grid--map">
+    <div className="risk-bid__layout">
       <div className="risk-bid__main">
         <section className="risk-draft__panel">
           <div className="risk-draft__panel-head">
@@ -266,7 +266,7 @@ function BidForm({
               const o = owner.get(abbr);
               if (o === undefined) {
                 const n = stackOf(abbr).length;
-                return n ? { className: 'risk-terr--hot', badge: `${n}`, badgeMine: true } : {};
+                return n ? { className: 'risk-terr--open risk-terr--hot', badge: `${n}`, badgeMine: true } : { className: 'risk-terr--open' };
               }
               return {
                 className: o === USER_TEAM ? 'risk-terr--hot' : 'risk-terr--taken',
@@ -278,7 +278,7 @@ function BidForm({
             regionValue={(id) => REGION_VALUE.get(id) ?? 1}
           />
           <figcaption className="risk-map__legend">
-            <span>Bright logos are open. A number on an open territory is how many of your players you sent.</span>
+            <span>Lit territories are open. A number on an open territory is how many of your players you sent.</span>
           </figcaption>
         </figure>
       </aside>
@@ -344,7 +344,7 @@ function Reveal({
   const unbid = round.open.filter((t) => round.winners[t] === null);
 
   return (
-    <div className="risk-draft__grid risk-draft__grid--map">
+    <div className="risk-bid__layout">
       <div className="risk-bid__main">
         <section className="risk-draft__panel">
           <div className="risk-draft__panel-head">
@@ -424,7 +424,7 @@ function Reveal({
           <RiskBoardMap
             look={(abbr) => {
               const o = mapOwner.get(abbr);
-              if (o === undefined) return abbr === current ? {} : { dim: !round.open.includes(abbr) };
+              if (o === undefined) return { className: round.open.includes(abbr) ? 'risk-terr--open' : '' };
               return {
                 className: o === USER_TEAM ? 'risk-terr--hot' : 'risk-terr--taken',
                 badge: o === USER_TEAM ? 'YOU' : String(o),

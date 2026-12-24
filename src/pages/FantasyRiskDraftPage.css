@@ -1,5 +1,109 @@
 /* Bidding ------------------------------------------------------------- */
 
+.risk-bid__layout {
+  display: grid;
+  gap: 12px;
+}
+
+/* The map goes on top, full width. */
+.risk-bid__layout > aside {
+  order: -1;
+}
+
+/* Open (biddable, attackable) territories: lit, with a bright edge. */
+.risk-terr.risk-terr--open {
+  fill: color-mix(in srgb, var(--text-primary) 46%, var(--bg-inset));
+  stroke: var(--text-primary);
+  stroke-width: 2;
+}
+
+.risk-terr.risk-terr--open.risk-terr--hot,
+.risk-terr.risk-terr--picked {
+  fill: color-mix(in srgb, var(--amber) 55%, var(--bg-inset));
+  stroke: var(--amber);
+  stroke-width: 2.5;
+}
+
+.risk-line--attack {
+  stroke-opacity: 0.8;
+  stroke-width: 1.6;
+}
+
+/* War ----------------------------------------------------------------- */
+
+.risk-war {
+  display: grid;
+  gap: 12px;
+}
+
+.risk-draft__seat--out {
+  opacity: 0.4;
+  text-decoration: line-through;
+}
+
+.risk-war__opts {
+  display: grid;
+  gap: 6px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.risk-war__opt {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  background: var(--bg-inset);
+  color: var(--text-primary);
+  font-family: var(--font-ui);
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.risk-war__opt[aria-pressed='true'] {
+  border-color: var(--amber);
+}
+
+.risk-war__opt-main {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.risk-war__opt-sub {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.risk-war__opt-p {
+  display: grid;
+  justify-items: end;
+  font-size: 16px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.risk-war__ai {
+  color: var(--text-muted);
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+}
+
+.risk-war__why {
+  color: var(--ink-3);
+}
+
+.risk-war__you td {
+  color: var(--text-amber);
+}
+
 .risk-bid__main {
   display: grid;
   gap: 12px;

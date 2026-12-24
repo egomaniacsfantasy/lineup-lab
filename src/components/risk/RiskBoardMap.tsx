@@ -34,14 +34,25 @@ export interface TerritoryLook {
   dim?: boolean;
 }
 
+const PLACED = new Map(TERRITORIES.map((t) => [t.abbr, placed(t).at]));
+
+export interface BoardLine {
+  from: string;
+  to: string;
+  hot?: boolean;
+}
+
 export function RiskBoardMap({
   look,
   onTap,
   regionValue,
+  lines = [],
 }: {
   look: (abbr: string) => TerritoryLook;
   onTap?: (abbr: string) => void;
   regionValue: (regionId: string) => number;
+  /** Attack lines between two territories' logos. */
+  lines?: BoardLine[];
 }) {
   return (
     <svg
@@ -70,6 +81,21 @@ export function RiskBoardMap({
       {RISK_REGIONS.map((r) => (
         <path className="risk-region" d={r.shape} key={r.id} />
       ))}
+      {lines.map((l) => {
+        const a = PLACED.get(l.from);
+        const b = PLACED.get(l.to);
+        if (!a || !b) return null;
+        return (
+          <line
+            className={`risk-line ${l.hot ? 'risk-line--hot' : 'risk-line--quiet risk-line--attack'}`}
+            key={`${l.from}-${l.to}`}
+            x1={a[0]}
+            x2={b[0]}
+            y1={a[1]}
+            y2={b[1]}
+          />
+        );
+      })}
       {TERRITORIES.map((t) => {
         const l = look(t.abbr);
         const { home, at } = placed(t);
