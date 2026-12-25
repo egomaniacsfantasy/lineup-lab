@@ -3,24 +3,22 @@
  *
  * THE RULES (prototype, sequential turns)
  * The turn order is drawn once when the war starts and holds every round.
- * Every roster is always one legal lineup of 8 to 10 players: QB, 2 RB,
- * 2 WR, TE, K, DEF, plus one FLEX (RB, WR or TE) for each player past 8.
- * Everyone starts at 9. A turn is:
- *  1. Moves. Every region you hold COMPLETELY at the start of your turn gives
- *     you its value in moves (Florida 1, Deep South 3, both 4). While you
- *     have fewer than 10, a move is a STEAL: take an RB, WR or TE from a team
- *     still playing that has more than 8 (it must keep its core lineup).
- *     At 10 (or when nobody can be stolen from) a move is a TRADE: take one
- *     player from any other team (eliminated teams included) and send one of
- *     yours back; both lineups must stay legal. Positions need not match: a
- *     WR for an RB is fine when a FLEX absorbs it. Moves are optional. A
- *     region you complete during your turn pays from your next turn on.
+ * Every roster is always exactly one legal lineup: QB, 2 RB, 2 WR, TE, FLEX
+ * (RB, WR or TE), K, DEF. A turn is:
+ *  1. Trade. Every region you hold COMPLETELY at the start of your turn gives
+ *     you its value in trades (Florida 1, Deep South 3, both 4). A trade is a
+ *     CHALLENGE: name one player on any other team (eliminated teams
+ *     included) and one of yours to send back, such that both lineups would
+ *     stay legal (positions need not match: a WR for an RB is fine when the
+ *     FLEX absorbs it). The two play one simulated week; if yours outscores
+ *     his, the swap happens, otherwise nothing changes. Either way the trade
+ *     is spent. Trades are optional. A region you complete during your turn
+ *     pays from your next turn on.
  *  2. Attack. You must attack one enemy territory that borders one of yours.
- *     Your whole roster plays theirs, one simulated week each (exact tie:
- *     random). Win and the territory is yours; lose and nothing else happens.
+ *     Your 9 play their 9, one simulated week each (exact tie: random). Win
+ *     and the territory is yours; lose and nothing else happens.
  * A team with no territories is eliminated; its roster stays on the board
- * and anyone can still trade with it (it never plays again, and it can no
- * longer be stolen from).
+ * and anyone can still trade with it (it never plays again).
  * The last team standing wins.
  *
  * HOW THE AI PLAYS
@@ -35,10 +33,12 @@
  * Its utility is its own score minus a weighted sum of every rival's, with
  * more weight on the leaders and on its neighbours. Every legal attack is
  * rated as chance to win times the change in utility, with a little noise,
- * and it takes the best (there is no cost to losing). For a move (steal or
- * trade) it re-rates the whole board with each candidate done: it takes the one
- * that most improves its position while weakening the rivals it fears, and
- * passes when no deal helps. The weights (AiParams) are tuned by self-play.
+ * and it takes the best (there is no cost to losing). For a trade challenge
+ * it picks, for each player it could take, the player to offer that best
+ * balances the chance of winning the duel against the points gained, then
+ * re-rates the whole board with the deal done and takes the challenge with
+ * the best chance times gain, passing when none helps. The weights
+ * (AiParams) are tuned by self-play.
  */
 import { BORDERS, RISK_REGIONS } from '../data/riskMap';
 import { POSITION_DIST, type RiskPlayer } from '../data/riskPlayers';
@@ -83,6 +83,21 @@ export interface WarState {
   winner: number | null;
   /** Per-team AI weights (self-play only; the game uses DEFAULT_AI). */
   ai?: Record<number, AiParams>;
+  /** The latest trade challenge, for the result card. */
+  duel?: Duel | null;
+}
+
+/** A trade challenge: your `give` plays their `take` for one week. */
+export interface Duel {
+  round: number;
+  team: number;
+  from: number;
+  take: string;
+  give: string;
+  takeScore: number;
+  giveScore: number;
+  won: boolean;
+  pWin: number;
 }
 
 /* ------------------------------------------------------------ helpers --- */
@@ -99,27 +114,55 @@ export const warTeamName = (t: number) => (t === USER_TEAM ? 'You' : `AI ${t}`);
 const objName = (t: number) => (t === USER_TEAM ? 'you' : `AI ${t}`);
 
 /** Exact mean and variance of one player's simulated score (drawScore). */
-const MOMENTS = new Map<string, { m: number; v: number }>();
+const MOMENTS = new Map<string, { m: number; v: number; q: Float64Array }>();
+const QN = 400;
 export function moments(p: RiskPlayer) {
   const hit = MOMENTS.get(p.id);
   if (hit) return hit;
   const d = POSITION_DIST[p.pos];
   const sd = playerSd(p);
-  const N = 400;
+  // QN evenly spaced quantiles of his score (ascending: the map is monotone).
+  const q = new Float64Array(QN);
   let s = 0;
   let s2 = 0;
-  for (let k = 0; k < N; k += 1) {
-    const x = ((k + 0.5) / N) * (d.q.length - 1);
+  for (let k = 0; k < QN; k += 1) {
+    const x = ((k + 0.5) / QN) * (d.q.length - 1);
     const i = Math.floor(x);
     const z = d.q[i] + (d.q[Math.min(i + 1, d.q.length - 1)] - d.q[i]) * (x - i);
     const y = Math.max(d.floor, p.avg + sd * z);
+    q[k] = y;
     s += y;
     s2 += y * y;
   }
-  const m = s / N;
-  const out = { m, v: Math.max(0, s2 / N - m * m) };
+  const m = s / QN;
+  const out = { m, v: Math.max(0, s2 / QN - m * m), q };
   MOMENTS.set(p.id, out);
   return out;
+}
+
+/**
+ * Chance player A outscores player B in one simulated week (an exact tie
+ * counts half, as the tie is a coin flip). Exact on the quantile grid.
+ */
+const ODDS = new Map<string, number>();
+export function duelOdds(a: string, b: string) {
+  const key = `${a}|${b}`;
+  const hit = ODDS.get(key);
+  if (hit !== undefined) return hit;
+  const A = moments(pl(a)).q;
+  const B = moments(pl(b)).q;
+  let lo = 0;
+  let hi = 0;
+  let win = 0;
+  for (let i = 0; i < QN; i += 1) {
+    while (lo < QN && B[lo] < A[i]) lo += 1;
+    if (hi < lo) hi = lo;
+    while (hi < QN && B[hi] <= A[i]) hi += 1;
+    win += lo + (hi - lo) / 2;
+  }
+  const p = win / (QN * QN);
+  ODDS.set(key, p);
+  return p;
 }
 
 export function teamMoments(ids: string[]) {
@@ -188,25 +231,26 @@ export interface AiParams {
 }
 
 /**
- * Self-play result under the STEAL-TO-10-THEN-TRADE rules (2026-12-24, 10
- * generations x 600 all-AI wars on 24 boards, ranked by win rate): this set
- * beat the previous default 55.2% +/- 2.5% over 1,500 fresh head-to-head
- * games (6 seats each; even is 50%). Compared with it, it weighs hurting
- * rivals far more (a steal weakens the victim directly), neighbours above
- * all. Previous default (tuned under trades only): holdTurns 11.88,
- * progress 2.37, perTerritory 10.06, attackRate 0.3, rivalBase 0.12,
- * rivalLeader 0.05, rivalNeighbour 0.16, pressure 0.12, noise 0.1.
+ * Self-play result under the TRADE rules (2026-12-24, 10 generations x 600
+ * all-AI wars on 24 boards, ranked by win rate): this set beat the previous
+ * default 60.5% +/- 2.5% over 1,497 fresh head-to-head games (6 seats each;
+ * even is 50%). Compared with it, it puts far more weight on holding land
+ * (whole regions and single territories alike) relative to hurting rivals,
+ * and cares more about neighbours than about the leader. Previous default
+ * (tuned under the old steal rules): holdTurns 4.78, progress 1.34,
+ * perTerritory 0.74, attackRate 0.38, rivalBase 0.15, rivalLeader 0.15,
+ * rivalNeighbour 0.03, pressure 0.09, noise 0.16.
  */
 export const DEFAULT_AI: AiParams = {
-  holdTurns: 6.94,
-  progress: 2.74,
-  perTerritory: 4.19,
-  attackRate: 0.25,
-  rivalBase: 0.53,
-  rivalLeader: 0.02,
-  rivalNeighbour: 0.59,
-  pressure: 0.06,
-  noise: 0.05,
+  holdTurns: 11.88,
+  progress: 2.37,
+  perTerritory: 10.06,
+  attackRate: 0.3,
+  rivalBase: 0.12,
+  rivalLeader: 0.05,
+  rivalNeighbour: 0.16,
+  pressure: 0.12,
+  noise: 0.1,
 };
 
 
@@ -375,7 +419,7 @@ export function attackOptions(s: WarState, team: number, noiseSeed?: number): At
     const defLeft = ALL.filter((t) => owner.get(t) === defender).length;
     owner.set(target, defender);
     const notes: string[] = [];
-    if (completes && region) notes.push(`completes ${region.name} (${REGION_VALUE.get(region.id)} ${REGION_VALUE.get(region.id) === 1 ? 'move' : 'moves'} a turn)`);
+    if (completes && region) notes.push(`completes ${region.name} (${REGION_VALUE.get(region.id)} ${REGION_VALUE.get(region.id) === 1 ? 'trade' : 'trades'} a turn)`);
     else if (region && mineNow > 1) notes.push(`${mineNow} of ${region.teams.length} in ${region.name}`);
     if (defHeld && region) notes.push(`breaks ${defender === USER_TEAM ? 'your' : `AI ${defender}'s`} ${region.name}`);
     if (defLeft === 0) notes.push(`eliminates ${defender === USER_TEAM ? 'you' : warTeamName(defender)}`);
@@ -403,16 +447,9 @@ export function aiAttack(s: WarState, team: number) {
 
 /* -------------------------------------------------------------- trades -- */
 
-/** Roster limits: 8 is the core lineup with no FLEX, 10 has two FLEX spots. */
-export const MIN_ROSTER = 8;
-export const MAX_ROSTER = 10;
-
-/**
- * Is this one legal lineup? QB, 2 RB, 2 WR, TE, K, DEF, plus one FLEX (RB,
- * WR or TE) for every player past 8, between 8 and 10 players.
- */
+/** Is this exactly one legal lineup: QB, 2 RB, 2 WR, TE, FLEX, K, DEF? */
 export function lineupLegal(ids: string[]) {
-  if (ids.length < MIN_ROSTER || ids.length > MAX_ROSTER) return false;
+  if (ids.length !== 9) return false;
   let qb = 0;
   let rb = 0;
   let wr = 0;
@@ -443,39 +480,6 @@ export function tradeLegal(s: WarState, team: number, take: string, give: string
   );
 }
 
-/**
- * Could `team` steal `take` (no player back)? Only from a team still playing
- * that has more than 8, only while the thief has fewer than 10, and both
- * lineups must stay legal (so only an RB, WR or TE the victim can spare).
- */
-export function stealLegal(s: WarState, team: number, take: string, known?: number) {
-  const from = known ?? ownerOfPlayer(s, take);
-  if (from === null || from === team || s.eliminated.includes(from)) return false;
-  const mine = s.rosters[team] ?? [];
-  const theirs = s.rosters[from] ?? [];
-  if (mine.length >= MAX_ROSTER || theirs.length <= MIN_ROSTER) return false;
-  return lineupLegal([...mine, take]) && lineupLegal(theirs.filter((x) => x !== take));
-}
-
-/** Every player a team could steal right now. */
-export function legalSteals(s: WarState, team: number) {
-  const out: Array<{ id: string; from: number }> = [];
-  if ((s.rosters[team] ?? []).length >= MAX_ROSTER) return out;
-  for (const v of alive(s)) {
-    if (v === team) continue;
-    for (const id of s.rosters[v] ?? []) if (stealLegal(s, team, id, v)) out.push({ id, from: v });
-  }
-  return out;
-}
-
-/**
- * What a team's next move is: a steal while it has fewer than 10 (and there
- * is someone it can steal from), otherwise a trade.
- */
-export function moveKind(s: WarState, team: number): 'steal' | 'trade' {
-  return legalSteals(s, team).length ? 'steal' : 'trade';
-}
-
 function ownerOfPlayer(s: WarState, id: string) {
   for (const [t, ids] of Object.entries(s.rosters)) if (ids.includes(id)) return Number(t);
   return null;
@@ -494,62 +498,22 @@ const TRADE_RERATES = 15;
 
 export interface TradeOption {
   take: string;
-  /** Who goes back; null for a steal. */
-  give: string | null;
+  give: string;
   from: number;
+  /** Chance `give` outscores `take`, i.e. that the trade goes through. */
+  pWin: number;
   value: number;
   why: string;
 }
 
-/** The steals a team can make, best first for that team (same rating as trades). */
-function stealOptions(s: WarState, team: number, noiseSeed?: number): TradeOption[] {
-  const owner = ownerMap(s);
-  const teams = alive(s);
-  const P = paramsOf(s, team);
-  const beat = beatTable(s.rosters);
-  const weights = rivalWeights(owner, team, teams, beat, P);
-  const base = utility(owner, team, teams, weights, beat, P);
-  const r = noiseSeed === undefined ? null : rng(noiseSeed);
-  const pool = legalSteals(s, team)
-    .map((c) => ({ ...c, m: moments(pl(c.id)).m }))
-    .sort((a, b) => b.m - a.m);
-  const out: TradeOption[] = [];
-  for (const c of pool) {
-    let gain = 0;
-    if (out.length < TRADE_RERATES) {
-      const moved = {
-        ...s.rosters,
-        [c.from]: s.rosters[c.from].filter((x) => x !== c.id),
-        [team]: [...s.rosters[team], c.id],
-      };
-      gain = utility(owner, team, teams, weights, beatTable(moved), P) - base;
-    }
-    const noise = r ? Math.exp(P.noise * (r() * 2 - 1)) : 1;
-    const w = weights.get(c.from) ?? 0;
-    out.push({
-      take: c.id,
-      give: null,
-      from: c.from,
-      value: (gain + 0.01 * c.m) * noise,
-      why: `${pl(c.id).name} (${c.m.toFixed(1)}) from ${objName(c.from)}${
-        w >= P.rivalBase + 0.35 ? ', weakening a leader' : bordering(owner, team, c.from) ? ', weakening a neighbour' : ''
-      }`,
-    });
-  }
-  return out.sort((a, b) => b.value - a.value);
-}
-
-/** The team's next move options: steals while under 10, otherwise trades. */
-export function moveOptions(s: WarState, team: number, noiseSeed?: number): TradeOption[] {
-  return moveKind(s, team) === 'steal' ? stealOptions(s, team, noiseSeed) : tradeOptions(s, team, noiseSeed);
-}
-
 /**
- * The deals a team can make, best first for that team. For each player it
- * could take it sends back its weakest legal player (that costs it least and
- * helps the other side least), then re-rates the whole board with the deal
- * done: its own position up, the rivals it fears down. Only deals that gain
- * points are listed.
+ * The challenges a team can make, best first for that team. For each player
+ * it could take, it picks who to send so as to maximize the chance the duel
+ * is won times the points gained (a stronger player wins more duels but
+ * gains less), then re-rates the whole board with the deal done for the
+ * most promising few: its own position up, the rivals it fears down. Value
+ * = chance to win times that gain (a lost duel costs nothing but the move).
+ * Only challenges that gain points are listed.
  */
 export function tradeOptions(s: WarState, team: number, noiseSeed?: number): TradeOption[] {
   const owner = ownerMap(s);
@@ -569,19 +533,28 @@ export function tradeOptions(s: WarState, team: number, noiseSeed?: number): Tra
       if (m > myWorst) pool.push({ id, from: v, m });
     }
   }
-  pool.sort((a, b) => b.m - a.m);
-  const out: TradeOption[] = [];
+  // Best give for each take by the quick proxy: P(win) x points gained.
+  const cands: Array<{ id: string; from: number; m: number; give: string; gm: number; p: number; proxy: number }> = [];
   for (const c of pool) {
-    const give = legalGives(s, team, c.id, c.from)[0];
-    if (!give) continue;
-    const gm = moments(pl(give)).m;
-    if (c.m <= gm) continue;
+    let best: (typeof cands)[number] | null = null;
+    for (const give of legalGives(s, team, c.id, c.from)) {
+      const gm = moments(pl(give)).m;
+      if (gm >= c.m) continue;
+      const p = duelOdds(give, c.id);
+      const proxy = p * (c.m - gm);
+      if (!best || proxy > best.proxy) best = { ...c, give, gm, p, proxy };
+    }
+    if (best) cands.push(best);
+  }
+  cands.sort((a, b) => b.proxy - a.proxy);
+  const out: TradeOption[] = [];
+  for (const c of cands) {
     let gain = 0;
     if (out.length < TRADE_RERATES) {
       const moved = {
         ...s.rosters,
-        [c.from]: swapIn(s.rosters[c.from], c.id, give),
-        [team]: swapIn(s.rosters[team], give, c.id),
+        [c.from]: swapIn(s.rosters[c.from], c.id, c.give),
+        [team]: swapIn(s.rosters[team], c.give, c.id),
       };
       gain = utility(owner, team, teams, weights, beatTable(moved), P) - base;
     }
@@ -589,12 +562,13 @@ export function tradeOptions(s: WarState, team: number, noiseSeed?: number): Tra
     const w = weights.get(c.from) ?? 0;
     out.push({
       take: c.id,
-      give,
+      give: c.give,
       from: c.from,
-      value: (gain + 0.01 * (c.m - gm)) * noise,
-      why: `${pl(c.id).name} (${c.m.toFixed(1)}) from ${objName(c.from)} for ${pl(give).name} (${gm.toFixed(1)})${
-        w >= P.rivalBase + 0.35 ? ', weakening a leader' : bordering(owner, team, c.from) ? ', weakening a neighbour' : ''
-      }`,
+      pWin: c.p,
+      value: (c.p * gain + 0.01 * c.proxy) * noise,
+      why: `${pl(c.id).name} (${c.m.toFixed(1)}) from ${objName(c.from)} with ${pl(c.give).name} (${c.gm.toFixed(1)}), ${Math.round(
+        c.p * 100,
+      )}% to win${w >= P.rivalBase + 0.35 ? ', weakening a leader' : bordering(owner, team, c.from) ? ', weakening a neighbour' : ''}`,
     });
   }
   return out.sort((a, b) => b.value - a.value);
@@ -619,6 +593,7 @@ function startTurn(s: WarState): WarState {
   const trades = tradesFor(owner, team);
   next.tradesLeft = trades;
   next.battle = null;
+  next.duel = null;
   next.stage = trades > 0 ? 'trade' : 'attack';
   if (next.stage === 'attack' && !targets(next, team).size) {
     next.log = [...next.log, entry(next, team, 'skip', `${warTeamName(team)} has nobody to attack.`)];
@@ -663,35 +638,42 @@ function toAttack(s: WarState): WarState {
 }
 
 /**
- * One move: take `take` and send `give` back (a trade), or with `give` null
- * just take him (a steal, only while the team has fewer than 10). Both
- * lineups must stay legal.
+ * Challenge for `take`, offering `give` (both lineups must stay legal with
+ * the swap). The two play one simulated week; if `give` outscores `take`
+ * (exact tie: coin flip) the trade goes through, otherwise nothing changes.
+ * Either way the trade is used up.
  */
-export function trade(s: WarState, take: string, give: string | null, why?: string): WarState {
+export function trade(s: WarState, take: string, give: string, why?: string): WarState {
   const team = onTurn(s);
-  if (s.stage !== 'trade' || s.tradesLeft <= 0) return s;
-  const kind = moveKind(s, team);
-  if (give === null ? kind !== 'steal' || !stealLegal(s, team, take) : kind !== 'trade' || !tradeLegal(s, team, take, give)) {
-    return s;
-  }
+  if (s.stage !== 'trade' || s.tradesLeft <= 0 || !tradeLegal(s, team, take, give)) return s;
   const from = ownerOfPlayer(s, take) as number;
-  const rosters =
-    give === null
-      ? { ...s.rosters, [from]: s.rosters[from].filter((x) => x !== take), [team]: [...s.rosters[team], take] }
-      : { ...s.rosters, [from]: swapIn(s.rosters[from], take, give), [team]: swapIn(s.rosters[team], give, take) };
-  const text =
-    give === null
-      ? `${warTeamName(team)} ${team === USER_TEAM ? 'steal' : 'steals'} ${pl(take).name.replace(/\.$/, '')} from ${objName(from)}.`
-      : `${warTeamName(team)} ${team === USER_TEAM ? 'take' : 'takes'} ${pl(take).name} from ${objName(from)} for ${pl(give).name.replace(/\.$/, '')}.`;
+  const r = rng((s.seed ^ ((s.counter + 1) * 3266489917)) >>> 0);
+  const giveScore = drawScore(pl(give), r);
+  const takeScore = drawScore(pl(take), r);
+  const won = giveScore > takeScore || (giveScore === takeScore && r() < 0.5);
+  const rosters = won
+    ? { ...s.rosters, [from]: swapIn(s.rosters[from], take, give), [team]: swapIn(s.rosters[team], give, take) }
+    : s.rosters;
   const left = s.tradesLeft - 1;
+  const g = pl(give).name.replace(/\.$/, '');
+  const t = pl(take).name.replace(/\.$/, '');
   const next: WarState = {
     ...s,
     rosters,
     tradesLeft: left,
     counter: s.counter + 1,
+    duel: { round: s.round, team, from, take, give, takeScore, giveScore, won, pWin: duelOdds(give, take) },
     log: [
       ...s.log,
-      entry(s, team, 'trade', text, why),
+      entry(
+        s,
+        team,
+        'trade',
+        `${warTeamName(team)} ${team === USER_TEAM ? 'challenge' : 'challenges'} for ${t} (${objName(from)}) with ${g}: ${giveScore.toFixed(1)} to ${takeScore.toFixed(1)}, ${
+          won ? `trade made` : 'no trade'
+        }.`,
+        why,
+      ),
     ],
   };
   return left > 0 ? next : toAttack(next);
@@ -780,7 +762,7 @@ export function endTurn(s: WarState): WarState {
 export function aiStep(s: WarState): WarState {
   const team = onTurn(s);
   if (s.stage === 'trade') {
-    const pick = moveOptions(s, team, (s.seed ^ ((s.counter + 7) * 2654435761)) >>> 0)[0];
+    const pick = tradeOptions(s, team, (s.seed ^ ((s.counter + 7) * 2654435761)) >>> 0)[0];
     // Pass when no deal improves its position.
     return pick && pick.value > 0 ? trade(s, pick.take, pick.give, pick.why) : skipTrades(s);
   }

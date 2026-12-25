@@ -5,19 +5,19 @@ import { PLAYERS_BY_ID, REGION_OF, REGION_VALUE, USER_TEAM } from '../../risk/en
 import {
   aiStep,
   alive,
+  duelOdds,
   attack,
   attackOptions,
   endTurn,
   heldRegions,
   onTurn,
   legalGives,
-  legalSteals,
-  moveKind,
-  moveOptions,
   skipTrades,
   teamMoments,
   trade,
+  tradeOptions,
   type Battle,
+  type Duel,
   type WarState,
 } from '../../risk/war';
 import { apiUrl } from '../../services/apiBase';
@@ -25,9 +25,9 @@ import { ownerLook, regionHolders, teamColor } from '../../risk/colors';
 import { RiskBoardMap, type BoardLine } from './RiskBoardMap';
 
 /**
- * The war, one turn at a time. AI turns play themselves (moves, attack,
+ * The war, one turn at a time. AI turns play themselves (trades, attack,
  * result) with a pause between steps so you can follow the board; on your
- * turn you steal or trade (if you held a region when the turn began), then pick an
+ * turn you trade (if you held a region when the turn began), then pick an
  * attack from the options, each with its chance and expected scores.
  */
 
@@ -162,6 +162,7 @@ export function RiskWar({ war, setWar }: { war: WarState; setWar: (fn: (w: WarSt
 
       <div className="risk-draft__grid">
         <div className="risk-bid__main">
+          {war.duel && war.duel.team === team && war.stage !== 'over' ? <DuelCard duel={war.duel} /> : null}
           {myTurn && war.stage === 'trade' ? <TradePanel owner={owner} setWar={setWar} war={war} /> : null}
 
           {myTurn && war.stage === 'attack' ? (
@@ -238,8 +239,8 @@ export function RiskWar({ war, setWar }: { war: WarState; setWar: (fn: (w: WarSt
                 <tr>
                   <th>Team</th>
                   <th className="num">Terr</th>
-                  <th className="num" title="Moves a turn from regions held">
-                    Moves
+                  <th className="num" title="Trades a turn from regions held">
+                    Trades
                   </th>
                   <th className="num">Roster</th>
                   <th className="num">Exp</th>
@@ -307,7 +308,7 @@ export function RiskWar({ war, setWar }: { war: WarState; setWar: (fn: (w: WarSt
                   {out
                     ? 'Eliminated; you can still trade with this roster.'
                     : `${terr} ${terr === 1 ? 'territory' : 'territories'}${
-                        held.length ? `, holds ${held.map((r) => `${r.name} (moves ${REGION_VALUE.get(r.id)})`).join(', ')}` : ''
+                        held.length ? `, holds ${held.map((r) => `${r.name} (trades ${REGION_VALUE.get(r.id)})`).join(', ')}` : ''
                       }`}
                 </p>
                 <ul className="risk-team__slots risk-war__roster">
@@ -390,23 +391,19 @@ function TradePanel({
 }) {
   const [pos, setPos] = useState<(typeof POS_FILTERS)[number]>('ALL');
   const [take, setTake] = useState<string | null>(null);
-  const kind = moveKind(war, USER_TEAM);
-  const size = (war.rosters[USER_TEAM] ?? []).length;
-  const best = useMemo(() => moveOptions(war, USER_TEAM)[0] ?? null, [war]);
-  // Steal mode: who you can steal. Trade mode: everyone you could legally
-  // trade for, eliminated teams included.
+  const best = useMemo(() => tradeOptions(war, USER_TEAM)[0] ?? null, [war]);
+  // Everyone you could legally trade for, eliminated teams included.
   const pool = useMemo(() => {
-    if (kind === 'steal') return legalSteals(war, USER_TEAM).sort((a, b) => pl(b.id).avg - pl(a.id).avg);
     const out: Array<{ id: string; from: number }> = [];
     for (const t of Object.keys(war.rosters).map(Number)) {
       if (t === USER_TEAM) continue;
       for (const id of war.rosters[t] ?? []) if (legalGives(war, USER_TEAM, id, t).length) out.push({ id, from: t });
     }
     return out.sort((a, b) => pl(b.id).avg - pl(a.id).avg);
-  }, [war, kind]);
+  }, [war]);
   const shown = pool.filter((p) => pos === 'ALL' || pl(p.id).pos === pos).slice(0, 60);
-  const gives = take && kind === 'trade' ? legalGives(war, USER_TEAM, take) : [];
-  const doMove = (t: string, g: string | null) => {
+  const gives = take ? legalGives(war, USER_TEAM, take) : [];
+  const doTrade = (t: string, g: string) => {
     setWar((w) => trade(w, t, g));
     setTake(null);
   };
@@ -414,35 +411,36 @@ function TradePanel({
     <section className="risk-draft__panel">
       <div className="risk-draft__panel-head">
         <h2 className="risk-section__title">
-          {war.tradesLeft} {war.tradesLeft === 1 ? 'move' : 'moves'} left: {kind === 'steal' ? 'steal' : 'trade'}
+          {war.tradesLeft} {war.tradesLeft === 1 ? 'trade' : 'trades'} left
         </h2>
         <span className="risk-draft__filters">
           {best && best.value > 0 ? (
-            <button className="risk-chip" onClick={() => doMove(best.take, best.give)} type="button">
-              AI pick: {kind === 'steal' ? `steal ${pl(best.take).name}` : `${pl(best.take).name} for ${pl(best.give ?? best.take).name}`}
+            <button className="risk-chip" onClick={() => doTrade(best.take, best.give)} type="button">
+              AI pick: {pl(best.take).name} with {pl(best.give).name} ({Math.round(best.pWin * 100)}%)
             </button>
           ) : null}
           <button className="risk-chip" onClick={() => setWar((w) => skipTrades(w))} type="button">
-            Done
+            Done trading
           </button>
         </span>
       </div>
       <p className="risk-page__hint">
         You held {heldRegions(owner, USER_TEAM).map((r) => `${r.name} (${REGION_VALUE.get(r.id)})`).join(' and ')} when your
-        turn began, and you have {size} players.{' '}
-        {kind === 'steal'
-          ? 'Under 10, each move is a steal: take an RB, WR or TE from a team still playing that has more than 8 (it keeps its QB, 2 RB, 2 WR, TE, K and DEF). Every player past 8 is a FLEX.'
-          : 'Each move is a trade: take one player from any other team (eliminated teams too) and send one of yours back. Both lineups must stay legal (QB, 2 RB, 2 WR, TE, K, DEF, plus a FLEX for each player past 8), so a WR can go out for an RB when a FLEX covers it. Pick who to take, then who to send.'}
+        turn began. Each trade is a challenge: pick a player on any other team (eliminated teams too), then one of yours to
+        offer. The two play one simulated week, and if yours outscores him the swap happens; if not, nothing changes and the
+        trade is spent. Both lineups must stay legal after the swap (QB, 2 RB, 2 WR, TE, FLEX, K, DEF), so a WR can go out for
+        an RB when your FLEX covers it.
       </p>
       {take ? (
         <div className="risk-war__trade">
           <p>
-            Take <strong>{pl(take).name}</strong> ({pl(take).pos}, {fmt(pl(take).avg)}) and send back:
+            Challenge for <strong>{pl(take).name}</strong> ({pl(take).pos}, {fmt(pl(take).avg)}) with:
           </p>
           <div className="risk-draft__filters">
             {gives.map((g) => (
-              <button className="risk-chip" key={g} onClick={() => doMove(take, g)} type="button">
-                {pl(g).name} ({pl(g).pos}, {fmt(pl(g).avg)}, net {pl(take).avg - pl(g).avg >= 0 ? '+' : ''}
+              <button className="risk-chip" key={g} onClick={() => doTrade(take, g)} type="button">
+                {pl(g).name} ({pl(g).pos}, {fmt(pl(g).avg)}, {Math.round(duelOdds(g, take) * 100)}% to win, net{' '}
+                {pl(take).avg - pl(g).avg >= 0 ? '+' : ''}
                 {fmt(pl(take).avg - pl(g).avg)})
               </button>
             ))}
@@ -486,16 +484,43 @@ function TradePanel({
                 <button
                   aria-pressed={take === o.id}
                   className="risk-chip risk-chip--small"
-                  onClick={() => (kind === 'steal' ? doMove(o.id, null) : setTake(o.id))}
+                  onClick={() => setTake(o.id)}
                   type="button"
                 >
-                  {kind === 'steal' ? 'Steal' : 'Take'}
+                  Take
                 </button>
               </td>
             </tr>
           ))}
         </tbody>
       </table>
+    </section>
+  );
+}
+
+/** The latest trade challenge: the two players' scores and whether the swap happened. */
+function DuelCard({ duel }: { duel: Duel }) {
+  const mine = duel.team === USER_TEAM;
+  return (
+    <section className={`risk-bid__card${duel.won && mine ? ' risk-bid__card--yours' : ''}`}>
+      <div className="risk-bid__terr-head">
+        <span className="risk-bid__abbr">
+          {name(duel.team)} {mine ? 'challenge' : 'challenges'} {duel.from === USER_TEAM ? 'you' : name(duel.from)} for{' '}
+          {pl(duel.take).name}
+        </span>
+        <span className="risk-bid__region">{Math.round(duel.pWin * 100)}% to win</span>
+        <span className="risk-bid__result">{duel.won ? 'Trade made' : 'No trade'}</span>
+      </div>
+      <ul className="risk-bid__rows">
+        <li className={`${mine ? 'risk-bid__row--you' : ''}${duel.won ? ' risk-bid__row--won' : ''}`}>
+          <span className="risk-bid__team">{pl(duel.give).name}</span>
+          <span className="risk-bid__total">{fmt(duel.giveScore)}</span>
+        </li>
+        <li className={`${duel.from === USER_TEAM ? 'risk-bid__row--you' : ''}${duel.won ? '' : ' risk-bid__row--won'}`}>
+          <span className="risk-bid__team">{pl(duel.take).name}</span>
+          <span className="risk-bid__total">{fmt(duel.takeScore)}</span>
+        </li>
+      </ul>
     </section>
   );
 }
