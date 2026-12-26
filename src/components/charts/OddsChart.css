@@ -410,6 +410,79 @@
   line-height: 1.5;
 }
 
+/* One entry per comparison line. The value reads at the scrubbed date, so
+   dragging across the plot reads every team at once. */
+.odds-chart__legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.odds-chart__legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  padding: 0 4px 0 9px;
+  border: 1px solid var(--glass-border);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--bg-surface-soft) 60%, transparent);
+  color: var(--text-primary);
+  font-size: 12px;
+}
+
+.odds-chart__legend-swatch {
+  width: 14px;
+  height: 0;
+  border-top: 2px solid var(--swatch, rgba(185, 189, 180, 0.72));
+  flex: none;
+}
+
+.odds-chart__legend-swatch--dashed {
+  border-top-style: dashed;
+}
+
+.odds-chart__legend-name {
+  max-width: 160px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.odds-chart__legend-value {
+  font-family: var(--font-num);
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+
+.odds-chart__legend-remove {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--text-muted);
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.odds-chart__legend-remove:hover {
+  background: var(--bg-surface-soft);
+  color: var(--text-primary);
+}
+
+.odds-chart__legend-remove:focus-visible {
+  outline: 2px solid var(--amber);
+  outline-offset: 1px;
+}
+
 @keyframes odds-chart-pulse {
   0% {
     opacity: 0.7;

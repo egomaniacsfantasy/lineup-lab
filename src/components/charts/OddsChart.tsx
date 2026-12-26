@@ -25,6 +25,10 @@ export interface OddsChartSeries {
   points: OddsChartPoint[];
   avatarUrl?: string | null;
   endpointDetail?: string | null;
+  /** Line colour for a comparison series. Unset keeps the neutral grey. */
+  color?: string;
+  /** Draw the line dashed (used once a palette runs out of hues). */
+  dashed?: boolean;
 }
 
 export interface OddsChartBandPoint {
@@ -59,6 +63,12 @@ interface OddsChartProps {
   className?: string;
   hero: OddsChartSeries;
   comparison?: OddsChartSeries | null;
+  /** Any number of comparison lines. Takes precedence over `comparison`. */
+  comparisons?: OddsChartSeries[] | null;
+  /** Show a legend under the plot reading every comparison at the scrubbed date. */
+  showLegend?: boolean;
+  /** When set, each legend entry gets a remove button. */
+  onRemoveComparison?: (id: string) => void;
   band?: OddsChartBand | null;
   rangeOptions?: OddsChartRangeOption[];
   defaultRangeId?: string;
@@ -493,6 +503,9 @@ export function OddsChart({
   className = '',
   hero,
   comparison = null,
+  comparisons = null,
+  showLegend = false,
+  onRemoveComparison,
   band = null,
   rangeOptions,
   defaultRangeId,
@@ -561,12 +574,21 @@ export function OddsChart({
   const activeRange = resolvedRanges.find((range) => range.id === selectedRangeId) ?? resolvedRanges.at(-1) ?? DEFAULT_RANGES[0];
   const latestHeroX = hero.points.at(-1)?.x ?? 0;
   const visibleHero = filterPointsForRange(hero.points, latestHeroX, activeRange);
-  const visibleComparison = comparison ? filterPointsForRange(comparison.points, latestHeroX, activeRange) : [];
+  const compareSeries = comparisons ?? (comparison ? [comparison] : []);
+  const visibleComparisons = compareSeries.map((series) => ({
+    series,
+    points: filterPointsForRange(series.points, latestHeroX, activeRange),
+  }));
+  /* The single-line view keeps its old endpoint label; with several lines the
+     legend names them instead, because a stack of short codes on the right
+     edge collides as soon as two teams sit close together. */
+  const singleComparison = visibleComparisons.length === 1 ? visibleComparisons[0] : null;
+  const visibleComparison = singleComparison?.points ?? [];
   const visibleBand = band ? filterBandForRange(band.points, latestHeroX, activeRange) : [];
   const seasonView = activeRange.windowMs == null;
   const bounds = chartBounds(
     visibleHero,
-    visibleComparison,
+    visibleComparisons.flatMap((entry) => entry.points),
     visibleBand,
     domainMode,
     seasonView,
@@ -587,9 +609,6 @@ export function OddsChart({
   }, [bounds.maxX, bounds.minX, scrubRatio, visibleHero]);
 
   const activeHeroPoint = scrubbedHeroPoint ?? idleHeroPoint;
-  const activeComparisonPoint = activeHeroPoint && visibleComparison.length > 0
-    ? snapPoint(visibleComparison, activeHeroPoint.x)
-    : idleComparisonPoint;
 
   const deltaValue = activeHeroPoint && openHeroPoint
     ? displayedDelta(openHeroPoint.y, activeHeroPoint.y, { mapValue: displayValueForDelta })
@@ -836,9 +855,18 @@ export function OddsChart({
             <path className="odds-chart__band" d={bandPath(visibleBand, bounds)} fill={`url(#${bandGradientId})`} />
           ) : null}
 
-          {comparison && visibleComparison.length > 1 ? (
-            <path className="odds-chart__line odds-chart__line--compare" d={linePath(visibleComparison, bounds)} />
-          ) : null}
+          {visibleComparisons.map(({ series, points }) =>
+            points.length > 1 ? (
+              <path
+                className="odds-chart__line odds-chart__line--compare"
+                d={linePath(points, bounds)}
+                data-series={series.id}
+                key={`compare-${series.id}`}
+                style={series.color ? { stroke: series.color } : undefined}
+                strokeDasharray={series.dashed ? '1.6 1.2' : undefined}
+              />
+            ) : null,
+          )}
 
           {heroFillMode === 'floor' && visibleHero.length > 1 ? (
             <path
@@ -909,15 +937,20 @@ export function OddsChart({
                 ['--plot-y' as string]: `${yCoord(activeHeroPoint.y, bounds)}`,
               }}
             />
-            {activeComparisonPoint ? (
-              <span
-                className="odds-chart__scrub-dot odds-chart__scrub-dot--compare"
-                style={{
-                  left: `${xCoord(activeComparisonPoint.x, bounds)}%`,
-                  ['--plot-y' as string]: `${yCoord(activeComparisonPoint.y, bounds)}`,
-                }}
-              />
-            ) : null}
+            {visibleComparisons.map(({ series, points }) => {
+              const point = snapPoint(points, activeHeroPoint.x);
+              return point ? (
+                <span
+                  className="odds-chart__scrub-dot odds-chart__scrub-dot--compare"
+                  key={`dot-${series.id}`}
+                  style={{
+                    left: `${xCoord(point.x, bounds)}%`,
+                    ['--plot-y' as string]: `${yCoord(point.y, bounds)}`,
+                    ...(series.color ? { background: series.color } : {}),
+                  }}
+                />
+              ) : null;
+            })}
             {cursorDateStyle && liveDate ? (
               <span className="odds-chart__scrub-date" style={cursorDateStyle}>
                 {liveDate}
@@ -946,12 +979,12 @@ export function OddsChart({
           </span>
         ) : null}
 
-        {!scrubActive && showComparisonEndpoint && comparison && idleComparisonPoint && comparisonEndpointTop != null ? (
+        {!scrubActive && showComparisonEndpoint && !showLegend && singleComparison && idleComparisonPoint && comparisonEndpointTop != null ? (
           <span
             className="odds-chart__endpoint-label"
             style={{ top: `${comparisonEndpointTop + comparisonEndpointOffset}%` }}
           >
-            {shortCodeFor(comparison.name, comparison.shortLabel)}
+            {shortCodeFor(singleComparison.series.name, singleComparison.series.shortLabel)}
           </span>
         ) : null}
 
@@ -965,6 +998,37 @@ export function OddsChart({
           </div>
         ) : null}
       </div>
+
+      {showLegend && visibleComparisons.length > 0 ? (
+        <ul aria-label="Teams on the chart" className="odds-chart__legend">
+          {visibleComparisons.map(({ series, points }) => {
+            /* Read at the scrubbed date while scrubbing, otherwise the latest
+               close, so the legend and the dots always agree. */
+            const point = activeHeroPoint ? snapPoint(points, activeHeroPoint.x) : points.at(-1) ?? null;
+            return (
+              <li className="odds-chart__legend-item" key={`legend-${series.id}`}>
+                <span
+                  aria-hidden="true"
+                  className={['odds-chart__legend-swatch', series.dashed ? 'odds-chart__legend-swatch--dashed' : ''].filter(Boolean).join(' ')}
+                  style={series.color ? { ['--swatch' as string]: series.color } : undefined}
+                />
+                <span className="odds-chart__legend-name">{series.name}</span>
+                <span className="odds-chart__legend-value">{point ? valueFormatter(point.y) : 'N/A'}</span>
+                {onRemoveComparison ? (
+                  <button
+                    aria-label={`Remove ${series.name} from the chart`}
+                    className="odds-chart__legend-remove"
+                    onClick={() => onRemoveComparison(series.id)}
+                    type="button"
+                  >
+                    ×
+                  </button>
+                ) : null}
+              </li>
+            );
+          })}
+        </ul>
+      ) : null}
 
       {footer ? <div className="odds-chart__footer">{footer}</div> : null}
     </section>

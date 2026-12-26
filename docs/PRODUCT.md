@@ -388,8 +388,15 @@ leg keeps the price it was taken at.
 **Futures.** Your projected wins, championship price, playoff probability and
 league rank, then the full league table: projected wins, average seed, playoff
 %, opening price, current title price and movement. Below it, a title-odds
-chart with week / month / season ranges and any team tappable for comparison,
-and **Your Ticket** — a futures-slip treatment of your own team showing where
+chart with week / month / season ranges. Your line is the amber hero; tap any
+number of rivals in the table to add their lines (2026-12-26, user request),
+or "Add every team" / "Clear". Each rival keeps a colour slot while it is on
+the chart (seven neutral hues, then the same seven dashed, never amber, green
+or red); a matching swatch sits by its name in the table, and a legend under
+the plot reads every line at the scrubbed date with a remove button each. The
+selection is saved per league in localStorage (`og.futures.compare.v1:<league>`).
+`OddsChart` takes `comparisons[]` for this; the single `comparison` prop still
+works for other callers. Then **Your Ticket** — a futures-slip treatment of your own team showing where
 your price opened, where it is now, and the multiple since.
 
 **Season.** A luck board separating scoring from schedule: real record,

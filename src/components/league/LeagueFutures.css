@@ -305,6 +305,61 @@
   padding-top: 4px;
 }
 
+/* The line colour a team has on the chart, beside its name on the board. */
+.league-futures__swatch {
+  width: 16px;
+  height: 0;
+  flex: none;
+  border-top: 3px solid var(--swatch);
+  border-radius: 2px;
+}
+
+.league-futures__swatch--dashed {
+  border-top-style: dashed;
+}
+
+.league-futures__compare-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+
+.league-futures__compare-hint {
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+.league-futures__compare-actions {
+  display: inline-flex;
+  gap: 8px;
+}
+
+.league-futures__compare-button {
+  min-height: 30px;
+  padding: 0 12px;
+  border: 1px solid var(--glass-border);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--bg-surface-soft) 70%, transparent);
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+}
+
+.league-futures__compare-button:hover {
+  background: var(--bg-surface-soft);
+}
+
+.league-futures__compare-button:focus-visible {
+  outline: 2px solid var(--amber);
+  outline-offset: 2px;
+}
+
 .league-futures__empty-note {
   margin: 0;
   color: var(--text-muted);

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { ScoringFormat } from '../../types';
 import { formatAmericanOdds, formatProbOrOdds, impliedProbability } from '../../utils/formatOdds';
 import type { LeagueFutureRow } from '../../mocks/league';
@@ -60,6 +60,47 @@ const CHART_RANGES: OddsChartRangeOption[] = [
   { id: 'month', label: 'Month', windowMs: 30 * 24 * 60 * 60 * 1000 },
   { id: 'season', label: 'Season' },
 ];
+
+/* Comparison line colours. Deliberately none of the semantic colours: amber is
+   you (the hero line), green and red mean money. Seven hues, then the same
+   seven dashed, so a twelve-team league can put every rival on the chart and
+   no two lines look alike. A team keeps its colour while it stays on the chart:
+   the slot is assigned on add and only freed on remove. */
+const COMPARE_COLORS = ['#4DABF7', '#9775FA', '#3BC9DB', '#F783AC', '#DA77F2', '#748FFC', '#CED4DA'];
+
+function compareStyle(slot: number) {
+  return { color: COMPARE_COLORS[slot % COMPARE_COLORS.length], dashed: slot >= COMPARE_COLORS.length };
+}
+
+/* rosterId to colour slot, saved per league so the teams you follow are still
+   on the chart next visit. */
+type CompareSlots = Record<string, number>;
+
+function compareStorageKey(leagueName: string) {
+  return `og.futures.compare.v1:${leagueName}`;
+}
+
+function readCompareSlots(key: string): CompareSlots {
+  try {
+    const raw = typeof window !== 'undefined' ? window.localStorage.getItem(key) : null;
+    const parsed: unknown = raw ? JSON.parse(raw) : null;
+    if (!parsed || typeof parsed !== 'object') return {};
+    return Object.fromEntries(
+      Object.entries(parsed as Record<string, unknown>).filter(
+        (entry): entry is [string, number] => Number.isInteger(entry[1]) && (entry[1] as number) >= 0,
+      ),
+    );
+  } catch {
+    return {};
+  }
+}
+
+function lowestFreeSlot(slots: CompareSlots) {
+  const used = new Set(Object.values(slots));
+  let slot = 0;
+  while (used.has(slot)) slot += 1;
+  return slot;
+}
 
 function formatScoring(scoringFormat: ScoringFormat) {
   return scoringFormat === 'half-ppr' ? 'Half PPR' : scoringFormat.toUpperCase();
@@ -151,7 +192,7 @@ function comparisonTakeaway(
   comparisonSeries: { probability: number }[] | undefined,
 ) {
   if (!comparisonTeam || !userSeries?.length || !comparisonSeries?.length) {
-    return 'Tap a team above to compare one line against yours.';
+    return 'Tap any team in the board to add its line. Add as many as you like.';
   }
 
   const userLast = userSeries.at(-1)?.probability ?? 0;
@@ -175,12 +216,39 @@ export function LeagueFutures({
   playoffTeams = 6,
   history = null,
 }: LeagueFuturesProps) {
-  const [comparisonRosterId, setComparisonRosterId] = useState<number | null>(null);
+  const storageKey = compareStorageKey(leagueName);
+  const [compareSlots, setCompareSlots] = useState<CompareSlots>(() => readCompareSlots(storageKey));
+  const [loadedKey, setLoadedKey] = useState(storageKey);
   const [sort, setSort] = useState<SortState | null>(null);
   const userTeam = futures.find((team) => team.isUser) ?? futures[0] ?? null;
-  const comparisonTeam =
-    futures.find((team) => team.rosterId != null && team.rosterId === comparisonRosterId && !team.isUser) ?? null;
   const allTeamsReachPlayoffs = playoffTeams >= totalTeams;
+
+  /* A different league brings its own saved selection. */
+  if (loadedKey !== storageKey) {
+    setLoadedKey(storageKey);
+    setCompareSlots(readCompareSlots(storageKey));
+  }
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(storageKey, JSON.stringify(compareSlots));
+    } catch {
+      /* Private mode or a full store: the selection just will not persist. */
+    }
+  }, [compareSlots, storageKey]);
+
+  const toggleCompare = (rosterId: number | null | undefined) => {
+    if (rosterId == null) return;
+    const id = String(rosterId);
+    setCompareSlots((current) => {
+      if (id in current) {
+        const next = { ...current };
+        delete next[id];
+        return next;
+      }
+      return { ...current, [id]: lowestFreeSlot(current) };
+    });
+  };
   const chartTitle = 'Your title odds, day by day';
 
   const historyTeams = useMemo(
@@ -192,11 +260,31 @@ export function LeagueFutures({
   );
 
   const userHistory = userTeam ? historyTeams.find((row) => row.team.rosterId === userTeam.rosterId) : null;
-  const comparisonHistory = comparisonTeam ? historyTeams.find((row) => row.team.rosterId === comparisonTeam.rosterId) : null;
+  /* Rivals with enough history to draw, the ones on the chart in colour-slot
+     order so the legend and the lines keep a stable order. */
+  const rivalHistory = historyTeams.filter((row) => !row.team.isUser && row.team.rosterId != null);
+  const comparedHistory = rivalHistory
+    .filter((row) => String(row.team.rosterId) in compareSlots)
+    .map((row) => ({ ...row, slot: compareSlots[String(row.team.rosterId)] }))
+    .sort((left, right) => left.slot - right.slot);
+  const allRivalsShown = rivalHistory.length > 0 && comparedHistory.length === rivalHistory.length;
   const envelope = envelopePoints(historyTeams);
-  const footerText = userTeam
-    ? comparisonTakeaway(comparisonTeam, userHistory?.series, comparisonHistory?.series)
-    : 'This chart builds as the league updates.';
+  const footerText = !userTeam
+    ? 'This chart builds as the league updates.'
+    : comparedHistory.length > 1
+      ? `${comparedHistory.length} teams on the chart. Drag across it (press and hold on a phone) to read every line on one date.`
+      : comparisonTakeaway(comparedHistory[0]?.team ?? null, userHistory?.series, comparedHistory[0]?.series);
+
+  const addAllRivals = () => {
+    setCompareSlots((current) => {
+      const next = { ...current };
+      rivalHistory.forEach((row) => {
+        const id = String(row.team.rosterId);
+        if (!(id in next)) next[id] = lowestFreeSlot(next);
+      });
+      return next;
+    });
+  };
 
   /* The opening book, read once. Keyed by roster id because team names are
      not stable across a season and the history stores roster ids. */
@@ -257,7 +345,6 @@ export function LeagueFutures({
   const toggleSort = (key: SortKey) => {
     const column = SORTABLE.find((entry) => entry.key === key);
     if (!column) return;
-    setComparisonRosterId(null);
     setSort((current) => {
       if (current?.key !== key) return { key, direction: column.firstDirection };
       /* Second click reverses, third returns the board to the engine's own
@@ -322,7 +409,9 @@ export function LeagueFutures({
              window cannot say it. */
           const opened = openByRoster.get(String(team.rosterId ?? ''));
           const movePp = formatMovePp(opened?.movePp ?? null);
-          const selected = comparisonTeam?.rosterId === team.rosterId;
+          const slot = team.isUser ? undefined : compareSlots[String(team.rosterId ?? '')];
+          const selected = slot != null;
+          const swatch = selected ? compareStyle(slot) : null;
           const odds = team.championOdds;
 
           return (
@@ -347,8 +436,10 @@ export function LeagueFutures({
                 ]
                   .filter(Boolean)
                   .join(' ')}
-                onClick={() => setComparisonRosterId(selected ? null : team.isUser ? null : team.rosterId ?? null)}
+                aria-pressed={team.isUser ? undefined : selected}
+                onClick={() => (team.isUser ? undefined : toggleCompare(team.rosterId))}
                 role="row"
+                title={team.isUser ? undefined : selected ? 'Remove from the chart' : 'Add to the chart'}
                 type="button"
               >
                 <span className="league-futures__identity" role="cell">
@@ -359,6 +450,13 @@ export function LeagueFutures({
                       <span className="league-futures__team-name">{team.teamName}</span>
                     </span>
                     {team.isUser ? <span className="league-futures__you">YOU</span> : null}
+                    {swatch ? (
+                      <span
+                        aria-hidden="true"
+                        className={['league-futures__swatch', swatch.dashed ? 'league-futures__swatch--dashed' : ''].filter(Boolean).join(' ')}
+                        style={{ ['--swatch' as string]: swatch.color }}
+                      />
+                    ) : null}
                   </span>
                 </span>
                 <span className="league-futures__cell" role="cell">
@@ -402,22 +500,44 @@ export function LeagueFutures({
       </div>
 
       <div className="league-futures__chart-card">
+        {userHistory && rivalHistory.length > 0 ? (
+          <div className="league-futures__compare-bar">
+            <span className="league-futures__compare-hint">
+              {comparedHistory.length === 0
+                ? 'Compare: tap teams in the board to add their lines.'
+                : `Comparing ${comparedHistory.length} of ${rivalHistory.length} teams.`}
+            </span>
+            <span className="league-futures__compare-actions">
+              {!allRivalsShown ? (
+                <button className="league-futures__compare-button" onClick={addAllRivals} type="button">
+                  Add every team
+                </button>
+              ) : null}
+              {comparedHistory.length > 0 ? (
+                <button className="league-futures__compare-button" onClick={() => setCompareSlots({})} type="button">
+                  Clear
+                </button>
+              ) : null}
+            </span>
+          </div>
+        ) : null}
         {userHistory ? (
           <OddsChart
             band={envelope.length > 1 ? { id: 'league-envelope', points: envelope } : null}
             bandLabel="League range"
             className="league-futures__chart"
-            comparison={comparisonHistory
-              ? {
-                  id: 'comparison-history',
-                  name: comparisonHistory.team.teamName,
-                  shortLabel: comparisonHistory.team.teamName.slice(0, 4).toUpperCase(),
-                  points: comparisonHistory.series.map<OddsChartPoint>((point) => ({
-                    x: point.at,
-                    y: point.probability,
-                  })),
-                }
-              : null}
+            comparisons={comparedHistory.map((row) => ({
+              id: String(row.team.rosterId),
+              name: row.team.teamName,
+              shortLabel: row.team.teamName.slice(0, 4).toUpperCase(),
+              ...compareStyle(row.slot),
+              points: row.series.map<OddsChartPoint>((point) => ({
+                x: point.at,
+                y: point.probability,
+              })),
+            }))}
+            onRemoveComparison={(id) => toggleCompare(Number(id))}
+            showLegend
             defaultRangeId="month"
             deltaFormatter={probabilityDeltaRead}
             displayValueForDelta={(value) => Math.round(Math.max(0, Math.min(100, value)))}
