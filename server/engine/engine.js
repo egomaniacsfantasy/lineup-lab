@@ -7,7 +7,7 @@
  * movement is diffable (the future notification stream), per-swap deltas
  * for the user's bench (legal moves only), and season futures.
  *
- * Matchup lines: 10,000-sim Monte Carlo over truncated-normal player
+ * Matchup lines: 10,000-sim Monte Carlo over split-normal player
  * scores. Swap deltas: analytic normal approximation (documented — the
  * delta of means/variances is exact under the same model and keeps a
  * full-league recompute well under 2s). Futures: SEASON_SIMS-run remaining-
@@ -251,9 +251,10 @@ export function playerScoreDistribution(playerId, projectionMap, catalogEntry, w
   if (!(p.sigmaUp > 0) && !(p.sigmaDown > 0)) {
     return { available: false, reason: 'locked', mean: Number(p.mean.toFixed(1)) };
   }
-  const floor = Math.max(0, p.mean - Z80 * p.sigmaDown);
+  // Scores can go below 0 (see splitNormalFromZ), so the 80% floor and the ladder can too.
+  const floor = p.mean - Z80 * p.sigmaDown;
   const ceiling = p.mean + Z80 * p.sigmaUp;
-  const lo = Math.max(0, Math.floor(floor / step) * step);
+  const lo = Math.floor(floor / step) * step;
   const hi = Math.ceil(ceiling / step) * step;
   const ladder = [];
   for (let line = lo; line <= hi + 1e-9; line += step) {
@@ -537,12 +538,18 @@ function rosterDetail(starterAssign, allPlayerIds, projectionMap, catalog, week)
  * averages above its mode when right-skewed, which would bias team totals and
  * unfairly reward high-ceiling lineups; subtracting the skew offset makes
  * E[draw] = mean while keeping the CI's asymmetric shape.
+ *
+ * NOT floored at 0 (user 2026-12-31): a fantasy score can go negative (a QB's
+ * interceptions and fumbles, a defense's points allowed, a kicker's misses), so
+ * every sim in the app draws below 0 when the distribution reaches there. That
+ * also keeps E[draw] = mean exactly, so simulated totals sit on the displayed
+ * projections and match the unclamped splitNormalCdf the over/under ladder uses.
  */
 /** Split-normal draw from a GIVEN standard-normal z (enables common random numbers). */
 function splitNormalFromZ(p, z) {
   const s = z >= 0 ? p.sigmaUp : p.sigmaDown;
   const skewOffset = (p.sigmaUp - p.sigmaDown) * INV_SQRT_2PI;
-  return Math.max(0, p.mean - skewOffset + z * s);
+  return p.mean - skewOffset + z * s;
 }
 
 function splitNormalDraw(p, rng) {
@@ -628,14 +635,14 @@ function densityHistogram(values, nbins = 32) {
 
 /**
  * The three matchup distributions from the USER's perspective, built from the SAME
- * per-sim scores as the matchup line and the Futures sim (crnWeekScores, 0-floored
- * like every other sim in the app). The margin chart and the returned winProb use
- * those scores as drawn, so the chart's win% is exactly the line's win% and the
- * Futures sim's. Only the two score ribbons are shifted onto the displayed
- * projections (projA / projB, the sum of player means): the 0-floor lifts a
- * simulated total slightly above its projection, and the ribbons' "on average"
- * labels should read the number on the line. The shift moves a ribbon, never its
- * shape, and never touches the margin or the win%.
+ * per-sim scores as the matchup line and the Futures sim (crnWeekScores, the same
+ * unfloored draw as every other sim in the app). The margin chart and the returned
+ * winProb use those scores as drawn, so the chart's win% is exactly the line's win%
+ * and the Futures sim's. The draw is centred on the mean, so each simulated total
+ * already averages its displayed projection (projA / projB, the sum of player
+ * means); the two score ribbons are shifted by the leftover Monte-Carlo noise
+ * (a few hundredths) so their "on average" labels read the number on the line. The
+ * shift moves a ribbon, never its shape, and never touches the margin or the win%.
  */
 function matchupHistograms(scoreA, scoreB, userIsA, projA, projB) {
   const n = scoreA.length;
@@ -973,7 +980,7 @@ export function priceLeague(ctx) {
     const distA = distByRoster.get(a.rosterId);
     const distB = distByRoster.get(b.rosterId);
     // Player-level asymmetric sim for win%, on the Futures sim's own draws for this
-    // week (same seed, same per-(sim, week, team) streams, same 0-floored draw), so
+    // week (same seed, same per-(sim, week, team) streams, same player draw), so
     // a matchup's win% here is the probability the Futures sim gives the same game.
     // projection/spread/total below stay the sum of player means (distByRoster).
     // For the USER's own matchup the same per-sim scores also build the margin /
@@ -2437,8 +2444,9 @@ export function simulateSeasonLive(baseline, liveDists) {
     for (const [aId, bId] of currentWeekPairs) {
       const da = liveDists.get(aId);
       const db = liveDists.get(bId);
-      const sa = da ? Math.max(0, da.mean + Math.sqrt(Math.max(0, da.variance)) * gaussian(rng)) : 0;
-      const sb = db ? Math.max(0, db.mean + Math.sqrt(Math.max(0, db.variance)) * gaussian(rng)) : 0;
+      // Not floored at 0: a score can go negative (see splitNormalFromZ).
+      const sa = da ? da.mean + Math.sqrt(Math.max(0, da.variance)) * gaussian(rng) : 0;
+      const sb = db ? db.mean + Math.sqrt(Math.max(0, db.variance)) * gaussian(rng) : 0;
       pf.set(aId, pf.get(aId) + sa);
       pf.set(bId, pf.get(bId) + sb);
       currentWeekTeams.add(aId);
@@ -2474,7 +2482,7 @@ export function simulateSeasonLive(baseline, liveDists) {
       const d = wk === week ? liveDists.get(id) : null;
       if (d) {
         const prng = mulberry32(streamSeed((seed ^ 0x2545f491) >>> 0, sim, wk, Number(id) || 0));
-        return Math.max(0, d.mean + Math.sqrt(Math.max(0, d.variance)) * gaussian(prng));
+        return d.mean + Math.sqrt(Math.max(0, d.variance)) * gaussian(prng);
       }
       return drawTeamScoreCRN(playoffParamsBy.get(id)?.get(wk), seed, sim, wk, id);
     };

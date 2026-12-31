@@ -124,7 +124,8 @@ export function PlayerDistribution({ playerId, week, name, onClose }: PlayerDist
               })}
             </div>
             <div className="player-dist__axis">
-              <span>{dist.floor?.toFixed(0)}</span>
+              {/* A floor can sit below 0 now; `|| 0` keeps -0.4 from printing as "-0". */}
+              <span>{dist.floor != null ? String(Math.round(dist.floor) || 0) : null}</span>
               <span className="player-dist__axis-proj">{dist.mean?.toFixed(1)}</span>
               <span>{dist.ceiling?.toFixed(0)}</span>
             </div>

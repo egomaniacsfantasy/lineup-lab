@@ -6,7 +6,7 @@ import { priceLeague } from '../server/engine/engine.js';
  * The matchup line and the Futures sim read the SAME simulated games.
  *
  * Both draw each team's week score from the same per-(sim, week, team) stream on
- * the same seed, with the same 0-floored player draw. So in a championship week,
+ * the same seed, with the same player draw. So in a championship week,
  * where one game decides the title, a finalist's matchup win% and its title odds
  * are the same number, not two independent 10k-sim estimates that disagree by a
  * few tenths (a user saw 54.5% on the matchup and 53.9% in Futures).
@@ -26,7 +26,7 @@ function buildLeague(userRosterId) {
   const P = (position, ppg) => {
     const id = `p${uid += 1}`;
     catalog[id] = { position, name: id, team: 'FA', injuryStatus: null };
-    // Wide, asymmetric CIs on low means so the 0-floor actually bites.
+    // Wide CIs on low means, so plenty of simulated scores land below 0.
     projections.push({ playerId: id, mean: ppg, stdev: ppg * 0.6, weekly: {}, weeklyCI: {} });
     return id;
   };
@@ -99,4 +99,17 @@ test('a finalist\'s matchup win% equals its title odds (user in the final)', () 
 
 test('a finalist\'s matchup win% equals its title odds (user not in the final)', () => {
   check(3);
+});
+
+test('a player\'s score can go below 0, and the over/under ladder says so', async () => {
+  const { playerScoreDistribution } = await import('../server/engine/engine.js');
+  // A kicker-like line: low mean, wide spread. The 80% floor sits below 0, the ladder
+  // starts below 0, and "falls short of 0" has real probability, not a clamp at zero.
+  const projectionMap = new Map([['k1', { playerId: 'k1', mean: 4, stdev: 5, weekly: {}, weeklyCI: {} }]]);
+  const d = playerScoreDistribution('k1', projectionMap, { position: 'K', injuryStatus: null }, 1);
+  assert.ok(d.available, 'the fixture player did not price');
+  assert.ok(d.floor < 0, `80% floor should be below 0, got ${d.floor}`);
+  assert.ok(d.ladder[0].line < 0, `ladder should start below 0, got ${d.ladder[0].line}`);
+  const atZero = d.ladder.find((rung) => rung.line === 0);
+  assert.ok(atZero && atZero.under > 0.1, `P(score < 0) should be real, got ${atZero?.under}`);
 });
