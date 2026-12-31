@@ -22,7 +22,10 @@ import { normalizeTeam } from '../live/nflGameStatus.js';
 import { byeWeekFor } from '../config/byes.js';
 
 export const SEASON_SIMS = 10_000; // player-level season Monte Carlo — Futures and movers
-const MATCHUP_SIMS = 10_000; // seeded player-level sims for the headline matchup win%
+// Seeded player-level sims for the lineup-swap and waiver deltas. The headline matchup
+// win% itself is read off the season sim's own SEASON_SIMS draws (crnWeekScores), so
+// the line and Futures agree on the same games.
+const MATCHUP_SIMS = 10_000;
 // EVERY trade evaluation — the finder (best deals / per-manager / hub), the
 // Build-a-Trade analyzer, and the counter-offer search — runs at THIS sim count.
 // Same seed + same sim count + same drop logic => a given trade prices IDENTICALLY
@@ -546,16 +549,6 @@ function splitNormalDraw(p, rng) {
   return splitNormalFromZ(p, gaussian(rng));
 }
 
-// Unclamped split-normal draw: E[draw] = mean exactly (no 0-floor). Used ONLY for
-// the user's matchup histograms so their averages land on the displayed
-// projection — the 0-floor in splitNormalDraw would lift a team's summed score a
-// couple points. The rest of the app keeps the floored draw unchanged.
-function splitNormalDrawRaw(p, rng) {
-  const z = gaussian(rng);
-  const s = z >= 0 ? p.sigmaUp : p.sigmaDown;
-  const skewOffset = (p.sigmaUp - p.sigmaDown) * INV_SQRT_2PI;
-  return p.mean - skewOffset + z * s;
-}
 
 /**
  * Player-level Monte Carlo win probability: each sim draws every starter from
@@ -576,28 +569,27 @@ function simulateMatchupWinProb(a, b, rng) {
 }
 
 /**
- * Same matchup sim as simulateMatchupWinProb, but KEEPS every sim's two team
- * scores (it draws in the identical a-then-b order, so it consumes the rng
- * exactly the same way and yields the identical win prob — safe to swap in for
- * one matchup without perturbing a shared rng stream). Returns the raw per-sim
- * score arrays so the caller can build score/margin histograms.
+ * One team's simulated scores for `week`, drawn from the EXACT per-(sim, week, team)
+ * streams the season sim uses (drawTeamScoreCRN with the same seed and SEASON_SIMS).
+ * The headline matchup lines are built from these, so a week's matchup win% and the
+ * Futures sim read the same simulated games: when one game decides the title (the
+ * final), the matchup win% and the title odds come out identical, not two
+ * independent 10k-sim estimates a few tenths apart.
  */
-function simulateMatchupSamples(a, b, rng) {
-  const scoreA = new Float64Array(MATCHUP_SIMS);
-  const scoreB = new Float64Array(MATCHUP_SIMS);
+function crnWeekScores(params, seed, week, rosterId, sims = SEASON_SIMS) {
+  const out = new Float64Array(sims);
+  for (let sim = 0; sim < sims; sim += 1) out[sim] = drawTeamScoreCRN(params, seed, sim, week, rosterId);
+  return out;
+}
+
+/** P(A beats B) over paired per-sim scores; an exact tie counts half. */
+function pairedWinProb(scoreA, scoreB) {
   let wins = 0;
-  for (let i = 0; i < MATCHUP_SIMS; i += 1) {
-    // Unclamped draws so the team totals are unbiased (see splitNormalDrawRaw).
-    let sa = 0;
-    for (const p of a.players) sa += splitNormalDrawRaw(p, rng);
-    let sb = 0;
-    for (const p of b.players) sb += splitNormalDrawRaw(p, rng);
-    scoreA[i] = sa;
-    scoreB[i] = sb;
-    if (sa > sb) wins += 1;
-    else if (sa === sb) wins += 0.5;
+  for (let i = 0; i < scoreA.length; i += 1) {
+    if (scoreA[i] > scoreB[i]) wins += 1;
+    else if (scoreA[i] === scoreB[i]) wins += 0.5;
   }
-  return { winProbA: wins / MATCHUP_SIMS, scoreA, scoreB };
+  return wins / scoreA.length;
 }
 
 /** Density histogram of a sample array: equal-width bins whose areas sum to 1. */
@@ -635,13 +627,15 @@ function densityHistogram(values, nbins = 32) {
 }
 
 /**
- * The three matchup distributions from the USER's perspective. Samples come from
- * the UNBIASED (unclamped) draw, so each team's average already sits on its
- * displayed projection (projA / projB = the sum-of-means on the matchup line); the
- * tiny shift below just pins it there exactly, cancelling Monte-Carlo sampling
- * noise so the chart matches the line to the decimal (shape is untouched). The
- * returned winProb is the exact sample fraction, and the caller uses it as the
- * matchup line's win% so the chart and the line agree.
+ * The three matchup distributions from the USER's perspective, built from the SAME
+ * per-sim scores as the matchup line and the Futures sim (crnWeekScores, 0-floored
+ * like every other sim in the app). The margin chart and the returned winProb use
+ * those scores as drawn, so the chart's win% is exactly the line's win% and the
+ * Futures sim's. Only the two score ribbons are shifted onto the displayed
+ * projections (projA / projB, the sum of player means): the 0-floor lifts a
+ * simulated total slightly above its projection, and the ribbons' "on average"
+ * labels should read the number on the line. The shift moves a ribbon, never its
+ * shape, and never touches the margin or the win%.
  */
 function matchupHistograms(scoreA, scoreB, userIsA, projA, projB) {
   const n = scoreA.length;
@@ -658,15 +652,13 @@ function matchupHistograms(scoreA, scoreB, userIsA, projA, projB) {
   const margin = new Float64Array(n);
   let wins = 0;
   for (let i = 0; i < n; i += 1) {
-    const av = scoreA[i] + shiftA;
-    const bv = scoreB[i] + shiftB;
-    const yv = userIsA ? av : bv;
-    const ov = userIsA ? bv : av;
-    you[i] = yv;
-    opp[i] = ov;
-    margin[i] = yv - ov;
-    if (yv > ov) wins += 1;
-    else if (yv === ov) wins += 0.5;
+    const ya = userIsA ? scoreA[i] : scoreB[i];
+    const oa = userIsA ? scoreB[i] : scoreA[i];
+    you[i] = ya + (userIsA ? shiftA : shiftB);
+    opp[i] = oa + (userIsA ? shiftB : shiftA);
+    margin[i] = ya - oa;
+    if (ya > oa) wins += 1;
+    else if (ya === oa) wins += 0.5;
   }
   return {
     sims: n,
@@ -965,8 +957,9 @@ export function priceLeague(ctx) {
   });
 
   // `seed` comes from prepareLeagueCtx above (one seed per inputs state; identical
-  // inputs always price identically).
-  const linesRng = mulberry32(seed);
+  // inputs always price identically). It is the SAME seed the Futures sim below runs
+  // on, and each team's week scores come from the same per-(sim, week, team) streams
+  // (crnWeekScores), so the matchup lines and Futures read identical simulated games.
 
   const lines = [];
   // The user's own displayed win% this week — captured here so the market's
@@ -979,33 +972,22 @@ export function priceLeague(ctx) {
     const [a, b] = pair;
     const distA = distByRoster.get(a.rosterId);
     const distB = distByRoster.get(b.rosterId);
-    // Player-level asymmetric sim for win%. projection/spread/total below stay
-    // the sum of player means (distByRoster), so displayed totals are unchanged.
-    // For the USER's own matchup we keep the per-sim scores to build the margin /
-    // your-points / opponent-points histograms, RECENTERED onto those displayed
-    // projections so the charts and the line match exactly; the displayed win% is
-    // then taken from the recentered samples so it agrees with the margin chart.
-    // simulateMatchupSamples draws identically to simulateMatchupWinProb, so the
-    // shared linesRng stream stays aligned for the other matchups.
+    // Player-level asymmetric sim for win%, on the Futures sim's own draws for this
+    // week (same seed, same per-(sim, week, team) streams, same 0-floored draw), so
+    // a matchup's win% here is the probability the Futures sim gives the same game.
+    // projection/spread/total below stay the sum of player means (distByRoster).
+    // For the USER's own matchup the same per-sim scores also build the margin /
+    // your-points / opponent-points histograms (see matchupHistograms).
     const isUserMatchup =
       a.rosterId === userRosterIdForLines || b.rosterId === userRosterIdForLines;
-    let winProbA;
+    const scoreA = crnWeekScores(paramsByRoster.get(a.rosterId), seed, week, a.rosterId);
+    const scoreB = crnWeekScores(paramsByRoster.get(b.rosterId), seed, week, b.rosterId);
+    let winProbA = pairedWinProb(scoreA, scoreB);
     let userHistograms = null;
     if (isUserMatchup) {
-      const s = simulateMatchupSamples(
-        paramsByRoster.get(a.rosterId),
-        paramsByRoster.get(b.rosterId),
-        linesRng,
-      );
       const userIsA = a.rosterId === userRosterIdForLines;
-      userHistograms = matchupHistograms(s.scoreA, s.scoreB, userIsA, distA.mean, distB.mean);
+      userHistograms = matchupHistograms(scoreA, scoreB, userIsA, distA.mean, distB.mean);
       winProbA = userIsA ? userHistograms.winProb : 1 - userHistograms.winProb;
-    } else {
-      winProbA = simulateMatchupWinProb(
-        paramsByRoster.get(a.rosterId),
-        paramsByRoster.get(b.rosterId),
-        linesRng,
-      );
     }
     if (a.rosterId === userRosterIdForLines) userDisplayWinProb = winProbA;
     else if (b.rosterId === userRosterIdForLines) userDisplayWinProb = 1 - winProbA;

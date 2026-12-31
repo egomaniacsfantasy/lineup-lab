@@ -1143,6 +1143,16 @@ and fast enough to keep a full-league recompute under two seconds. Title odds
 are derived as playoff probability times strength share among playoff teams, a
 documented simplification.
 
+The matchup lines and the season futures read the same simulated games. Each
+team's score for the current week is drawn once per sim from its own stream
+(same seed, same 0-floored player draw), and both the line's win% and the
+futures sim use those draws. So when one game decides an outcome, most visibly
+the championship final, a finalist's matchup win% and its title odds are the
+same number rather than two independent 10,000-sim estimates a few tenths apart.
+The user's margin chart is built from the same draws, so its win% is the line's;
+only the two score ribbons are shifted to sit on the displayed projections,
+because the 0-floor lifts a simulated total slightly above its sum of means.
+
 Every trade surface — finder, analyzer, counter-offer search — runs at the same
 sim count and seed with common random numbers, so a given trade prices
 identically everywhere it appears.
